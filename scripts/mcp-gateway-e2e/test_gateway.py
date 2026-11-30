@@ -30,6 +30,9 @@ GATEWAY = f"http://127.0.0.1:{os.getenv('GATEWAY_PORT', '49095')}{PATH}"
 CORE = f"http://127.0.0.1:{os.getenv('CORE_PORT', '48080')}"
 REQUEST_LIMIT = 1048576
 REQUEST_ID = "gateway-e2e"
+BARRIER_USER = 9101
+# Matches the positive-write window. A missing barrier write fails after it.
+USAGE_TIMEOUT = 10
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -124,31 +127,37 @@ def delta(before):
     }
 
 
-def assert_no_usage(before):
-    # The write is asynchronous. Observe throughout a short bounded settling window.
-    deadline = time.monotonic() + 0.7
-    while True:
-        assert delta(before) == {}
-        if time.monotonic() >= deadline:
-            return
+def wait_for_usage(before, expected, timeout=USAGE_TIMEOUT):
+    deadline = time.monotonic() + timeout
+    observed = delta(before)
+    while observed != expected and time.monotonic() < deadline:
         time.sleep(0.1)
+        observed = delta(before)
+    return observed
+
+
+def assert_usage(before, expected=None):
+    """Assert the usage delta since `before` equals `expected` after a barrier.
+
+    The gateway queues usage writes on the request thread before it responds,
+    and the launcher runs the writer pool with one thread, so writes commit in
+    request order. A successful barrier call made after the scenario therefore
+    commits after any write the scenario queued. Once the barrier is visible,
+    the total must equal the expected writes plus the barrier and nothing else.
+    """
+    expected = dict(expected or {})
+    assert rpc_body(rpc("tools/call", CALL, token=API))["result"]["isError"] is False
+    barrier = (BARRIER_USER, RESOURCE)
+    expected[barrier] = expected.get(barrier, 0) + 1
+    assert wait_for_usage(before, expected) == expected
+
+
+def assert_no_usage(before):
+    assert_usage(before)
 
 
 def assert_one_use(before, user_id):
-    deadline = time.monotonic() + 10
-    observed = {}
-    while not observed and time.monotonic() < deadline:
-        observed = delta(before)
-        if not observed:
-            time.sleep(0.1)
-    assert len(observed) == 1
-    (observed_user, resource), count = next(iter(observed.items()))
-    assert (observed_user, count) == (user_id, 1)
-    assert resource == RESOURCE
-    # A second asynchronous write or an extra resource must fail the same case.
-    assert_no_usage(
-        {**before, (user_id, resource): before.get((user_id, resource), 0) + 1}
-    )
+    assert_usage(before, {(user_id, RESOURCE): 1})
 
 
 def rpc(
@@ -204,7 +213,7 @@ def test_sdk_handshake_discovery_annotation(token, user_id):
                     assert TOOL in {
                         tool.name for tool in (await session.list_tools()).tools
                     }
-                    assert_no_usage(before)
+                    # The barrier in assert_one_use also covers initialize and tools/list.
                     result = await session.call_tool(TOOL, ARGS)
                     assert not result.isError
                     data = result.structuredContent

@@ -1,4 +1,10 @@
 START TRANSACTION;
+-- Replace fixture rows so a reused database does not fail on duplicate keys.
+DELETE FROM token_stats WHERE token_id IN (9101, 9102);
+DELETE FROM token WHERE id IN (9101, 9102);
+DELETE FROM jhi_user_authority WHERE user_id IN (9101, 9102);
+DELETE FROM jhi_user WHERE id IN (9101, 9102);
+
 INSERT INTO jhi_user (id, login, password_hash, email, activated, lang_key, created_by, created_date)
 SELECT 9101, 'mcp-e2e-api', password_hash, 'mcp-e2e-api@example.invalid', TRUE, 'en', 'mcp-e2e', UTC_TIMESTAMP()
 FROM jhi_user WHERE id = 4

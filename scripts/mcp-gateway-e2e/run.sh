@@ -9,6 +9,9 @@ export CORE_SOURCE
 export CORE_DB_PORT=${CORE_DB_PORT:-43306} GATEWAY_DB_PORT=${GATEWAY_DB_PORT:-43307}
 export CORE_PORT=${CORE_PORT:-48080} UPSTREAM_PORT=${UPSTREAM_PORT:-48081}
 export GATEWAY_PORT=${GATEWAY_PORT:-49095}
+compose=(docker compose --project-name oncokb-mcp-gw -f "$here/compose.yml")
+# A crashed run can leave this project's containers and volumes behind.
+"${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
 for name in CORE_DB_PORT GATEWAY_DB_PORT CORE_PORT UPSTREAM_PORT GATEWAY_PORT; do
     if lsof -nP -iTCP:"${!name}" -sTCP:LISTEN >/dev/null 2>&1; then
         echo "$name ${!name} is already in use:" >&2
@@ -20,7 +23,6 @@ report=${MCP_E2E_REPORT_DIR:-"$PWD/target/mcp-gateway-e2e"}
 mkdir -p "$report"
 report=$(cd "$report" && pwd)
 scratch=$(mktemp -d)
-compose=(docker compose --project-name oncokb-mcp-gw -f "$here/compose.yml")
 core_pid=
 gateway_pid=
 stack_started=
@@ -95,12 +97,14 @@ java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enab
 core_pid=$!
 wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
 
+# One usage writer thread commits writes in request order. The test's usage barrier relies on it.
 java -Xmx768m -jar "$GATEWAY_JAR" \
     --spring.profiles.active=dev --spring.devtools.restart.enabled=false \
     --server.address=127.0.0.1 "--server.port=$GATEWAY_PORT" \
     "--spring.datasource.url=jdbc:mysql://127.0.0.1:$GATEWAY_DB_PORT/oncokb_public?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
     --spring.jpa.show-sql=false "--application.api-proxy-url=http://127.0.0.1:$UPSTREAM_PORT" \
-    --application.token-usage-check=/api/v1/mcp --application.mcp-read-timeout-ms=5000 >"$report/gateway.log" 2>&1 &
+    --application.token-usage-check=/api/v1/mcp --application.mcp-read-timeout-ms=5000 \
+    --application.token-stats.executor.core-pool-size=1 --application.token-stats.executor.max-pool-size=1 >"$report/gateway.log" 2>&1 &
 gateway_pid=$!
 wait_for "$gateway_pid" "http://127.0.0.1:$GATEWAY_PORT/api/v1/mcp" '^401$'
 # Dev starts Liquibase asynchronously. Wait for the tables and its schema lock.
