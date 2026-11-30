@@ -96,6 +96,7 @@ public class SlackControllerIT {
     // Mock email contents
     private static final String DEFAULT_EMAIL_SUBJECT = "email subject";
     private static final String DEFAULT_EMAIL_BODY = "email body";
+    private static final String DEFAULT_EMAIL_BODY_AFTER_LINK = "email closing";
 
     @Autowired
     private ApplicationProperties applicationProperties;
@@ -640,6 +641,13 @@ public class SlackControllerIT {
         bodyMap.put(ActionId.INPUT_BODY.getId(), bodyValue);
         values.put(BlockId.SUBJECT_INPUT.getId(), subjectMap);
         values.put(BlockId.BODY_INPUT.getId(), bodyMap);
+        if (option.getMailType() == MailType.BENCHMARKING_AGREEMENT) {
+            Map<String, ViewState.Value> bodyAfterLinkMap = new HashMap<>();
+            ViewState.Value bodyAfterLinkValue = new ViewState.Value();
+            bodyAfterLinkValue.setValue(DEFAULT_EMAIL_BODY_AFTER_LINK);
+            bodyAfterLinkMap.put(ActionId.INPUT_BODY_AFTER_LINK.getId(), bodyAfterLinkValue);
+            values.put(BlockId.BODY_AFTER_LINK_INPUT.getId(), bodyAfterLinkMap);
+        }
         viewState.setValues(values);
         view.setState(viewState);
         viewJSON.setView(view);
@@ -733,7 +741,7 @@ public class SlackControllerIT {
             || mailType == MailType.HOSPITAL_APPROVAL_HIGH_VOLUME
             || mailType == MailType.CLARIFY_COMMERCIAL_USE) {
             assertThat(message.getFrom()[0].toString()).isEqualTo(LICENSE_ADDR);
-        } else if (mailType == MailType.ACTIVATE_FREE_TRIAL) {
+        } else if (mailType == MailType.ACTIVATE_FREE_TRIAL || mailType == MailType.BENCHMARKING_AGREEMENT) {
             assertThat(message.getFrom()[0].toString()).isEqualTo(DEFAULT_ADDR);
         } else if (MailType.isDropdownEmail(mailType)) {
             assertThat(message.getFrom()[0].toString()).isEqualTo(REGISTRATION_ADDR);
@@ -742,6 +750,13 @@ public class SlackControllerIT {
         }
 
         assertThat(message.getContent()).isInstanceOf(String.class);
+        if (mailType == MailType.BENCHMARKING_AGREEMENT) {
+            // Rendered from the HTML template: admin text around a template-owned link.
+            String content = message.getContent().toString();
+            assertThat(content).contains(DEFAULT_EMAIL_BODY, DEFAULT_EMAIL_BODY_AFTER_LINK, "/account/benchmarking-agreement?key=");
+            assertThat(message.getSubject()).isEqualTo(DEFAULT_EMAIL_SUBJECT);
+            return;
+        }
         for (DropdownEmailOption option : DropdownEmailOption.values()) {
             if (option.getMailType().equals(mailType) && !option.isNotModalEmail()) {
                 assertThat(message.getContent().toString()).isEqualTo(DEFAULT_EMAIL_BODY);

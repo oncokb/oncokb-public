@@ -614,6 +614,9 @@ public class UserService {
             // Delete user mails
             userMailsService.deleteAllByUser(user);
 
+            // Delete benchmarking agreement
+            benchmarkingAgreementRepository.findOneByUser(user).ifPresent(benchmarkingAgreementRepository::delete);
+
             userRepository.delete(user);
             this.clearUserCaches(user);
 

@@ -6,20 +6,13 @@
   <link rel="shortcut icon" th:href="@{|${baseUrl}/favicon.ico|}" />
 </head>
 <body>
-<p th:text="'Dear ' + ${user.firstName} + ' ' + ${user.lastName} + ','"></p>
+<!-- The surrounding text is written by an admin in Slack; th:text escapes it and pre-line keeps its line breaks. -->
+<p style="white-space: pre-line" th:text="${bodyBeforeLink}"></p>
 
 <p>
-  Please review and sign the benchmarking agreement at the link below:
+  <a th:href="${benchmarkingAgreementLink}" th:text="${benchmarkingAgreementLink}">Benchmarking Agreement Link</a>
 </p>
 
-<p>
-  <a th:with="url=(@{|${baseUrl}/account/benchmarking-agreement|})" th:href="${url}"
-     th:text="${url}">Benchmarking Agreement Link</a>
-</p>
-
-<p>
-  <div th:text="#{email.closing}">Sincerely,</div>
-  <div th:text="#{email.signature}">The OncoKB Team</div>
-</p>
+<p style="white-space: pre-line" th:text="${bodyAfterLink}"></p>
 </body>
 </html>

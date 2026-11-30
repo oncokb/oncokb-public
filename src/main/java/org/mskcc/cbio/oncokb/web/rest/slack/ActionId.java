@@ -42,6 +42,7 @@ public enum ActionId {
     , UPDATE_USER("update-user")
     , INPUT_SUBJECT("input-subject")
     , INPUT_BODY("input-body")
+    , INPUT_BODY_AFTER_LINK("input-body-after-link")
     ;
 
     String id;
