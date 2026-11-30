@@ -1,10 +1,10 @@
 # MCP gateway benchmark (layer D)
 
-The suite runs the Java 8 gateway with the dev profile and OncoKB core with MCP enabled against the v7.1 public demo dump. Docker Compose starts two MySQL instances under `oncokb-mcp-gw`. Java and the Python runner run on the host. All endpoints bind to loopback. The fixture uses disposable local tokens and needs no OncoKB credentials.
+The suite runs the Java 8 gateway with the dev profile and OncoKB core with MCP enabled against the v7.1 public demo dump. Docker Compose starts two MySQL instances under `oncokb-mcp-gw`. Java and the Python runner run on the host. The launcher serves the enterprise WAR through webapp-runner's bundled Tomcat with the NIO2 connector for Java 8 compatibility on macOS. All endpoints bind to loopback. The fixture uses disposable local tokens and needs no OncoKB credentials.
 
 ## Run locally
 
-Install Java 8, Maven, Docker Compose v2, ripgrep, and uv. Check out core at `3ea5d8fa61faa326a8d9485c83bebde3f343e1ff` (includes oncokb/oncokb#4283). Run these commands from the gateway checkout.
+Install a Java 8 JDK, Maven, Docker Compose v2, ripgrep, and uv. Check out core at `3ea5d8fa61faa326a8d9485c83bebde3f343e1ff` (includes oncokb/oncokb#4283). Run these commands from the gateway checkout.
 
 ```sh
 export JAVA_HOME=$(/usr/libexec/java_home -v 1.8) # macOS

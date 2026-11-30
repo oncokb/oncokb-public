@@ -77,13 +77,14 @@ done
 if ! docker image inspect mysql:8.0.36 >/dev/null 2>&1; then
     remove_image=1
 fi
+javac -proc:none -cp "$CORE_RUNNER_JAR" -d "$scratch" "$here/CoreTomcat.java"
 stack_started=1
 "${compose[@]}" up -d --wait --wait-timeout 180
-java -Xmx768m -Dmcp.enabled=true -Dredis.enable=false \
+java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enabled=true -Dredis.enable=false \
     -Djdbc.driverClassName=com.mysql.jdbc.Driver \
     "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true" \
     -Djdbc.username=root -Djdbc.password=root \
-    -jar "$CORE_RUNNER_JAR" -Aaddress=127.0.0.1 --bind-on-init false --port "$CORE_PORT" --temp-directory "$scratch/tomcat" "$CORE_WAR" >"$report/core.log" 2>&1 &
+    -cp "$scratch:$CORE_RUNNER_JAR" CoreTomcat "$scratch/tomcat" "$CORE_PORT" "$CORE_WAR" >"$report/core.log" 2>&1 &
 core_pid=$!
 wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
 
