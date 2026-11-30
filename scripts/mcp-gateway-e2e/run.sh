@@ -9,6 +9,13 @@ export CORE_SOURCE
 export CORE_DB_PORT=${CORE_DB_PORT:-43306} GATEWAY_DB_PORT=${GATEWAY_DB_PORT:-43307}
 export CORE_PORT=${CORE_PORT:-48080} UPSTREAM_PORT=${UPSTREAM_PORT:-48081}
 export GATEWAY_PORT=${GATEWAY_PORT:-49095}
+for name in CORE_DB_PORT GATEWAY_DB_PORT CORE_PORT UPSTREAM_PORT GATEWAY_PORT; do
+    if lsof -nP -iTCP:"${!name}" -sTCP:LISTEN >/dev/null 2>&1; then
+        echo "$name ${!name} is already in use:" >&2
+        lsof -nP -iTCP:"${!name}" -sTCP:LISTEN >&2 || true
+        exit 1
+    fi
+done
 report=${MCP_E2E_REPORT_DIR:-"$PWD/target/mcp-gateway-e2e"}
 mkdir -p "$report"
 report=$(cd "$report" && pwd)

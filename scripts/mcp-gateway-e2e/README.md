@@ -14,7 +14,7 @@ CORE_SOURCE=/path/to/oncokb scripts/mcp-gateway-e2e/run.sh
 
 The launcher builds core from an archive of the checkout's HEAD into a temporary directory. Set `CORE_MAVEN` to override its Maven executable, `CORE_WAR` and `CORE_RUNNER_JAR` to reuse an enterprise build, or `GATEWAY_JAR` to reuse a dev build. The core checkout supplies the demo dump in either case.
 
-The default ports are `CORE_DB_PORT=43306`, `GATEWAY_DB_PORT=43307`, `CORE_PORT=48080`, `UPSTREAM_PORT=48081`, and `GATEWAY_PORT=49095`. Run one instance of this benchmark per Docker daemon at a time. The launcher stops its JVMs, deletes its Compose volumes, and removes the MySQL image if it pulled it.
+The default ports are `CORE_DB_PORT=43306`, `GATEWAY_DB_PORT=43307`, `CORE_PORT=48080`, `UPSTREAM_PORT=48081`, and `GATEWAY_PORT=49095`. Run one instance of this benchmark per Docker daemon at a time. The launcher exits before building if any of these ports already has a listener and names the port. The launcher stops its JVMs, deletes its Compose volumes, and removes the MySQL image if it pulled it.
 
 Set `MCP_E2E_STARTUP_TIMEOUT` to override the 900-second readiness deadline for each JVM. Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
 
