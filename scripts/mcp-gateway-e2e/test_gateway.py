@@ -15,7 +15,7 @@ from mcp.client.streamable_http import streamable_http_client
 PATH = "/api/v1/mcp"
 VERSION = "2025-11-25"
 TOOL = "annotate_mutations_byProteinChange"
-RESOURCE = f"{PATH}#{TOOL}"
+RESOURCE = f"POST {PATH}#{TOOL}"
 API = "deadbeef-0000-4000-8000-000000009101"
 SERVICE = "deadbeef-0000-4000-8000-000000009102"
 USER = "e39b49d3-708e-46ef-bd9f-2b5d4ad4033a"
@@ -144,12 +144,11 @@ def assert_one_use(before, user_id):
     assert len(observed) == 1
     (observed_user, resource), count = next(iter(observed.items()))
     assert (observed_user, count) == (user_id, 1)
-    assert resource in {RESOURCE, f"POST {RESOURCE}"}
+    assert resource == RESOURCE
     # A second asynchronous write or an extra resource must fail the same case.
     assert_no_usage(
         {**before, (user_id, resource): before.get((user_id, resource), 0) + 1}
     )
-    return resource
 
 
 def rpc(
@@ -226,13 +225,10 @@ def test_uncurated_success_is_counted():
     assert_one_use(before, 9101)
 
 
-def test_path_only_resource_key():
+def test_resource_key_includes_http_method():
     before = usage()
     assert rpc_body(rpc("tools/call", CALL))["result"]["isError"] is False
-    resource = assert_one_use(before, 9101)
-    if resource == f"POST {RESOURCE}":
-        pytest.xfail("Gateway persists a POST-prefixed resource key")
-    assert resource == RESOURCE
+    assert_one_use(before, 9101)
 
 
 @pytest.mark.parametrize(
