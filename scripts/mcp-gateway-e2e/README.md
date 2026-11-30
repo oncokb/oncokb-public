@@ -1,0 +1,25 @@
+# MCP gateway benchmark (layer D)
+
+The suite runs the Java 8 gateway with the dev profile and OncoKB core with MCP enabled against the v7.1 public demo dump. Docker Compose starts two MySQL instances under `oncokb-mcp-gw`. Java and the Python runner run on the host. All endpoints bind to loopback. The fixture uses disposable local tokens and needs no OncoKB credentials.
+
+## Run locally
+
+Install Java 8, Maven, Docker Compose v2, ripgrep, and uv. Check out core at `3ea5d8fa61faa326a8d9485c83bebde3f343e1ff` (includes oncokb/oncokb#4283). From the gateway checkout:
+
+```sh
+export JAVA_HOME=$(/usr/libexec/java_home -v 1.8) # macOS
+export PATH="$JAVA_HOME/bin:$PATH"
+CORE_SOURCE=/path/to/oncokb scripts/mcp-gateway-e2e/run.sh
+```
+
+The launcher builds core from an archive of the checkout's HEAD into a temporary directory. Set `CORE_MAVEN` to override its Maven executable, `CORE_WAR` and `CORE_RUNNER_JAR` to reuse an enterprise build, or `GATEWAY_JAR` to reuse a dev build. The core checkout supplies the demo dump in either case.
+
+The default ports are `CORE_DB_PORT=43306`, `GATEWAY_DB_PORT=43307`, `CORE_PORT=48080`, `UPSTREAM_PORT=48081`, and `GATEWAY_PORT=49095`. Run one instance of this benchmark per Docker daemon at a time. The launcher stops its JVMs, deletes its Compose volumes, and removes the MySQL image if it pulled it.
+
+Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
+
+## Coverage
+
+The official MCP SDK initializes, discovers tools, and annotates BRAF V600E through the gateway for the API and service account roles. Raw requests exercise denied credentials, notifications, validation errors, and the request limit. A local upstream relay forwards ordinary traffic to core and provides deterministic header, disconnect, and timeout probes.
+
+The runner polls asynchronous `token_stats` writes and compares the totals by fixture user and resource for each case, including a protocol-successful uncurated annotation. The path-only resource check reports an expected failure while the gateway stores `POST /api/v1/mcp#<tool>`. The suite still requires exactly one persisted unit for each successful call and zero for the negative cases.

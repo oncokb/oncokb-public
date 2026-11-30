@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/../.."
+: "${CORE_SOURCE:?Set CORE_SOURCE to an OncoKB core git checkout}"
+CORE_SOURCE=$(cd "$CORE_SOURCE" && pwd)
+export CORE_SOURCE
+export CORE_DB_PORT=${CORE_DB_PORT:-43306} GATEWAY_DB_PORT=${GATEWAY_DB_PORT:-43307}
+export CORE_PORT=${CORE_PORT:-48080} UPSTREAM_PORT=${UPSTREAM_PORT:-48081}
+export GATEWAY_PORT=${GATEWAY_PORT:-49095}
+report=${MCP_E2E_REPORT_DIR:-"$PWD/target/mcp-gateway-e2e"}
+mkdir -p "$report"
+report=$(cd "$report" && pwd)
+scratch=$(mktemp -d)
+compose=(docker compose -f "$here/compose.yml")
+core_pid=
+gateway_pid=
+stack_started=
+remove_image=
+
+cleanup() {
+    status=$?
+    trap - EXIT
+    for pid in "$gateway_pid" "$core_pid"; do
+        if [[ -n "$pid" ]]; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+        fi
+    done
+    if [[ -n "$stack_started" ]]; then
+        "${compose[@]}" logs --no-color >"$report/compose.log" 2>&1 || true
+        "${compose[@]}" down -v --remove-orphans || status=1
+    fi
+    if [[ -n "$remove_image" ]]; then
+        docker image rm mysql:8.0.36 || status=1
+    fi
+    rm -rf "$scratch"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+wait_for() {
+    local pid=$1 url=$2 expected=$3
+    for (( attempt=0; attempt<180; attempt++ )); do
+        kill -0 "$pid" 2>/dev/null || break
+        if curl -fsS --max-time 2 "$url" 2>/dev/null | rg -qi "$expected"; then
+            return
+        fi
+        sleep 1
+    done
+    echo "Readiness probe failed for $url. See $report for logs." >&2
+    return 1
+}
+
+if [[ -z ${CORE_WAR:-} || -z ${CORE_RUNNER_JAR:-} ]]; then
+    mkdir "$scratch/core"
+    git -C "$CORE_SOURCE" archive HEAD | tar -x -C "$scratch/core"
+    core_maven=${CORE_MAVEN:-mvn}
+    "$core_maven" -B -ntp -f "$scratch/core/pom.xml" -Penterprise -DskipTests package >"$report/core-build.log" 2>&1
+    wars=("$scratch/core/web/target/"*.war)
+    CORE_WAR=${wars[0]}
+    CORE_RUNNER_JAR="$scratch/core/web/target/dependency/webapp-runner.jar"
+fi
+if [[ -z ${GATEWAY_JAR:-} ]]; then
+    ./mvnw -B -ntp -Pdev -DskipTests package >"$report/gateway-build.log" 2>&1
+    jars=(target/*.jar)
+    GATEWAY_JAR=${jars[0]}
+fi
+for artifact in "$CORE_WAR" "$CORE_RUNNER_JAR" "$GATEWAY_JAR"; do
+    [[ -f "$artifact" ]] || { echo "Missing artifact $artifact" >&2; exit 1; }
+done
+if ! docker image inspect mysql:8.0.36 >/dev/null 2>&1; then
+    remove_image=1
+fi
+stack_started=1
+"${compose[@]}" up -d --wait
+java -Xmx768m -Dmcp.enabled=true -Dredis.enable=false \
+    -Djdbc.driverClassName=com.mysql.jdbc.Driver \
+    "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false" \
+    -Djdbc.username=root -Djdbc.password=root \
+    -jar "$CORE_RUNNER_JAR" --host 127.0.0.1 --port "$CORE_PORT" "$CORE_WAR" >"$report/core.log" 2>&1 &
+core_pid=$!
+wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/info" '"version"[[:space:]]*:[[:space:]]*"v?7[.]1"'
+
+java -Xmx768m -jar "$GATEWAY_JAR" \
+    --spring.profiles.active=dev --spring.devtools.restart.enabled=false \
+    --server.address=127.0.0.1 "--server.port=$GATEWAY_PORT" \
+    "--spring.datasource.url=jdbc:mysql://127.0.0.1:$GATEWAY_DB_PORT/oncokb_public?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
+    --spring.jpa.show-sql=false "--application.api-proxy-url=http://127.0.0.1:$UPSTREAM_PORT" \
+    --application.token-usage-check=/api/v1/mcp --application.mcp-read-timeout-ms=5000 >"$report/gateway.log" 2>&1 &
+gateway_pid=$!
+wait_for "$gateway_pid" "http://127.0.0.1:$GATEWAY_PORT/management/health" '"status"[[:space:]]*:[[:space:]]*"UP"'
+"${compose[@]}" exec -T gateway-db mysql -uroot -proot oncokb_public <"$here/seed.sql"
+uv run --isolated --python 3.12 --with-requirements "$here/requirements.txt" \
+    pytest -q -rx --tb=short --durations=0 --junitxml="$report/junit.xml" "$here/test_gateway.py" \
+    2>&1 | tee "$report/pytest.log"
