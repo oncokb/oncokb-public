@@ -83,6 +83,10 @@ class McpGatewayTest {
     private static final String JSON = "application/json;charset=UTF-8";
     private static final byte[] ERROR = "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
         .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] SUCCESS = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[],\"isError\":false}}"
+        .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] TOOL_ERROR = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[],\"isError\":true}}"
+        .getBytes(StandardCharsets.UTF_8);
     private static final BlockingQueue<CoreRequest> CORE_REQUESTS = new LinkedBlockingQueue<>();
     private static HttpServer core;
 
@@ -148,8 +152,10 @@ class McpGatewayTest {
     @ParameterizedTest
     @ValueSource(strings = {AuthoritiesConstants.PUBLIC_WEBSITE, AuthoritiesConstants.USER, AuthoritiesConstants.ADMIN})
     void rejectsOtherBearerTokens(String role) throws Exception {
-        mvc.perform(request(token(role), "")).andExpect(status().isForbidden());
+        mvc.perform(request(token(role), toolCall("1", "get_levels")).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isForbidden());
         assertThat(CORE_REQUESTS).isEmpty();
+        verifyNoInteractions(tokenStats);
     }
 
     @ParameterizedTest
@@ -226,12 +232,13 @@ class McpGatewayTest {
         String coreUrl = properties.getApiProxyUrl();
         try {
             properties.setApiProxyUrl("http://127.0.0.1:" + port);
-            mvc.perform(request(token(AuthoritiesConstants.API), "{\"jsonrpc\":\"2.0\",\"id\":\"quoted\\\"id\",\"method\":\"ping\"}"))
+            mvc.perform(request(token(AuthoritiesConstants.API), toolCall("\"quoted\\\"id\"", "get_levels")))
                 .andExpect(status().isBadGateway())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.jsonrpc").value("2.0"))
                 .andExpect(jsonPath("$.id").value("quoted\"id"))
                 .andExpect(jsonPath("$.error.code").value(-32000));
+            verifyNoInteractions(tokenStats);
         } finally {
             properties.setApiProxyUrl(coreUrl);
         }
@@ -255,10 +262,11 @@ class McpGatewayTest {
         String coreUrl = properties.getApiProxyUrl();
         try {
             properties.setApiProxyUrl("http://127.0.0.1:" + delayedCore.getAddress().getPort());
-            mvc.perform(request(token(AuthoritiesConstants.API), "{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}"))
+            mvc.perform(request(token(AuthoritiesConstants.API), toolCall("null", "get_levels")))
                 .andExpect(status().isGatewayTimeout())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(content().json("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001}}"));
+            verifyNoInteractions(tokenStats);
         } finally {
             properties.setApiProxyUrl(coreUrl);
             release.countDown();
@@ -302,8 +310,9 @@ class McpGatewayTest {
         mvc.perform(request(token, "")).andExpect(status().isAccepted())
             .andExpect(header().string("x-ratelimit-remaining", "1"));
         mvc.perform(request(token, "")).andExpect(status().isAccepted());
-        mvc.perform(request(token, "")).andExpect(status().isTooManyRequests())
-            .andExpect(header().exists("x-ratelimit-reset"));
+        mvc.perform(request(token, toolCall("1", "get_levels")).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isTooManyRequests()).andExpect(header().exists("x-ratelimit-reset"));
+        verifyNoInteractions(tokenStats);
         mvc.perform(request(token(AuthoritiesConstants.API), "")).andExpect(status().isAccepted());
         assertThat(CORE_REQUESTS).hasSize(3);
     }
@@ -312,20 +321,45 @@ class McpGatewayTest {
     void recordsOneUnitPerToolUsingExistingResourceFormat() throws Exception {
         UUID token = token(AuthoritiesConstants.API);
         for (String tool : new String[] {"annotate_mutation", "get_levels"}) {
-            String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\"}}";
-            mvc.perform(request(token, body)).andExpect(status().isAccepted());
+            mvc.perform(request(token, toolCall("1", tool)).queryParam("status", "200").queryParam("reply", "success"))
+                .andExpect(status().isOk()).andExpect(content().bytes(SUCCESS));
             verify(tokenStats).saveTokenStats(eq(token), eq("127.0.0.1"), eq("POST " + PATH + "#" + tool), eq(1), any());
         }
+        verifyNoMoreInteractions(tokenStats);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1.25", "null", "\"call-id\"", "false", "{\"client\":1}"})
     void countsToolsCallWithAnyPresentId(String id) throws Exception {
         UUID token = token(AuthoritiesConstants.API);
-        String body = "{\"jsonrpc\":\"2.0\",\"id\":" + id
-            + ",\"method\":\"tools/call\",\"params\":{\"name\":\"get_levels\"}}";
-        mvc.perform(request(token, body)).andExpect(status().isAccepted());
+        mvc.perform(request(token, toolCall(id, "get_levels")).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isOk());
         verify(tokenStats).saveTokenStats(eq(token), eq("127.0.0.1"), eq("POST " + PATH + "#get_levels"), eq(1), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 500})
+    void skipsUsageOnHttpErrorsEvenWithSuccessfulRpcBody(int upstreamStatus) throws Exception {
+        mvc.perform(request(token(AuthoritiesConstants.API), toolCall("1", "get_levels"))
+                .queryParam("status", String.valueOf(upstreamStatus)).queryParam("reply", "success"))
+            .andExpect(status().is(upstreamStatus)).andExpect(content().bytes(SUCCESS));
+        verifyNoInteractions(tokenStats);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rpc-error", "tool-error", "malformed"})
+    void skipsUsageOnUnsuccessfulRpcRepliesWithHttp200(String reply) throws Exception {
+        mvc.perform(request(token(AuthoritiesConstants.API), toolCall("1", "get_levels"))
+                .queryParam("status", "200").queryParam("reply", reply))
+            .andExpect(status().isOk()).andExpect(content().bytes(coreReply(reply)));
+        verifyNoInteractions(tokenStats);
+    }
+
+    @Test
+    void skipsUsageOnEmptyAcceptedToolReply() throws Exception {
+        mvc.perform(request(token(AuthoritiesConstants.API), toolCall("1", "get_levels")))
+            .andExpect(status().isAccepted()).andExpect(content().bytes(new byte[0]));
+        verifyNoInteractions(tokenStats);
     }
 
     @Test
@@ -334,11 +368,11 @@ class McpGatewayTest {
         String pathWithContext = "/ctx" + PATH;
         String prefix = "POST " + pathWithContext + "#";
         String tool = String.join("", Collections.nCopies(255 - prefix.length(), "a"));
-        String template = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"%s\"}}";
         for (String name : new String[] {tool, tool + "a"}) {
             mvc.perform(post(pathWithContext).contextPath("/ctx").header("Authorization", "Bearer " + token)
-                    .contentType(MediaType.APPLICATION_JSON).content(String.format(template, name)))
-                .andExpect(status().isAccepted());
+                    .contentType(MediaType.APPLICATION_JSON).content(toolCall("1", name))
+                    .queryParam("status", "200").queryParam("reply", "success"))
+                .andExpect(status().isOk());
         }
         verify(tokenStats).saveTokenStats(eq(token), eq("127.0.0.1"), eq(prefix + tool), eq(1), any());
         verifyNoMoreInteractions(tokenStats);
@@ -357,7 +391,8 @@ class McpGatewayTest {
         "{malformed", " ", "", "null"
     })
     void excludesNonToolMessagesAndForwardsMalformedBodies(String body) throws Exception {
-        mvc.perform(request(token(AuthoritiesConstants.API), body)).andExpect(status().isAccepted());
+        mvc.perform(request(token(AuthoritiesConstants.API), body).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isOk());
         verifyNoInteractions(tokenStats);
         assertThat(CORE_REQUESTS.poll(1, TimeUnit.SECONDS).body).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
     }
@@ -366,9 +401,27 @@ class McpGatewayTest {
     void forwardsDeeplyNestedMalformedBodyWithoutRecordingUsage() throws Exception {
         String nested = String.join("", Collections.nCopies(20000, "["));
         String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"a\",\"arguments\":" + nested;
-        mvc.perform(request(token(AuthoritiesConstants.API), body)).andExpect(status().isAccepted());
+        mvc.perform(request(token(AuthoritiesConstants.API), body).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isOk());
         verifyNoInteractions(tokenStats);
         assertThat(CORE_REQUESTS.poll(1, TimeUnit.SECONDS).body).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String toolCall(String id, String tool) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\"}}";
+    }
+
+    private static byte[] coreReply(String reply) {
+        switch (reply) {
+            case "success":
+                return SUCCESS;
+            case "tool-error":
+                return TOOL_ERROR;
+            case "malformed":
+                return "{malformed".getBytes(StandardCharsets.UTF_8);
+            default:
+                return ERROR;
+        }
     }
 
     private UUID token(String role) {
@@ -427,8 +480,10 @@ class McpGatewayTest {
                         exchange.getResponseHeaders().set("Connection", connection);
                         exchange.getResponseHeaders().set("X-Upstream-Hop", "private");
                         exchange.getResponseHeaders().set("Set-Cookie", "private=1");
-                        exchange.sendResponseHeaders(Integer.parseInt(query.substring("status=".length())), ERROR.length);
-                        exchange.getResponseBody().write(ERROR);
+                        String[] params = query.split("&");
+                        byte[] reply = coreReply(params.length > 1 ? params[1].substring("reply=".length()) : "rpc-error");
+                        exchange.sendResponseHeaders(Integer.parseInt(params[0].substring("status=".length())), reply.length);
+                        exchange.getResponseBody().write(reply);
                     }
                 } finally {
                     exchange.close();

@@ -115,21 +115,71 @@ public class ApiProxy {
 
         byte[] body = requestBody.toByteArray();
         McpMessage message = readMcpMessage(body);
-        if (message.toolName != null && tokenUsageCheckList.contains(MCP_PATH)) {
-            String resource = tokenResource(request) + "#" + message.toolName;
-            // The existing usage resource column is varchar(255).
-            if (resource.length() <= 255) {
-                recordTokenStats(request, 1, resource);
-            }
-        }
+        ResponseEntity<byte[]> response;
         try {
-            return apiProxyService.exchangeMcpRequest(body, request);
+            response = apiProxyService.exchangeMcpRequest(body, request);
         } catch (RestClientException e) {
             if (e.contains(SocketTimeoutException.class) && !e.contains(ConnectTimeoutException.class)) {
                 return mcpError(HttpStatus.GATEWAY_TIMEOUT, message.id, -32001, "OncoKB core response timed out");
             }
             return mcpError(HttpStatus.BAD_GATEWAY, message.id, -32000, "OncoKB core request failed");
         }
+
+        if (message.toolName != null && tokenUsageCheckList.contains(MCP_PATH)
+            && HttpStatus.Series.resolve(response.getStatusCodeValue()) == HttpStatus.Series.SUCCESSFUL
+            && isSuccessfulMcpReply(response.getBody())) {
+            String resource = tokenResource(request) + "#" + message.toolName;
+            // The existing usage resource column is varchar(255).
+            if (resource.length() <= 255) {
+                recordTokenStats(request, 1, resource);
+            }
+        }
+        return response;
+    }
+
+    private boolean isSuccessfulMcpReply(byte[] body) {
+        if (body == null || body.length == 0) {
+            return false;
+        }
+        try (JsonParser parser = MCP_JSON.createParser(body)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                return false;
+            }
+            boolean jsonRpc = false;
+            boolean hasResult = false;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                String field = parser.getCurrentName();
+                JsonToken value = parser.nextToken();
+                if ("error".equals(field)) {
+                    return false;
+                }
+                if ("jsonrpc".equals(field)) {
+                    jsonRpc = value == JsonToken.VALUE_STRING && "2.0".equals(parser.getText());
+                }
+                if ("result".equals(field)) {
+                    hasResult = true;
+                    if (value == JsonToken.START_OBJECT && hasMcpToolError(parser)) {
+                        return false;
+                    }
+                }
+                parser.skipChildren();
+            }
+            return jsonRpc && hasResult && parser.currentToken() == JsonToken.END_OBJECT && parser.nextToken() == null;
+        } catch (IOException e) {
+            // An invalid reply is forwarded without recording usage.
+            return false;
+        }
+    }
+
+    private boolean hasMcpToolError(JsonParser parser) throws IOException {
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            String field = parser.getCurrentName();
+            if (parser.nextToken() == JsonToken.VALUE_TRUE && "isError".equals(field)) {
+                return true;
+            }
+            parser.skipChildren();
+        }
+        return false;
     }
 
     private ResponseEntity<byte[]> mcpError(HttpStatus status, String id, int code, String message) {
