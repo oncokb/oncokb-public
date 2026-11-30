@@ -45,7 +45,7 @@ jobs:
         run: scripts/mcp-gateway-e2e/run.sh
       - name: Remove benchmark containers and volumes
         if: always()
-        run: docker compose -f scripts/mcp-gateway-e2e/compose.yml down -v --remove-orphans
+        run: docker compose --project-name oncokb-mcp-gw -f scripts/mcp-gateway-e2e/compose.yml down -v --remove-orphans
       - name: Upload benchmark reports
         if: always()
         uses: actions/upload-artifact@v4

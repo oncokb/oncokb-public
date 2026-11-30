@@ -13,11 +13,12 @@ report=${MCP_E2E_REPORT_DIR:-"$PWD/target/mcp-gateway-e2e"}
 mkdir -p "$report"
 report=$(cd "$report" && pwd)
 scratch=$(mktemp -d)
-compose=(docker compose -f "$here/compose.yml")
+compose=(docker compose --project-name oncokb-mcp-gw -f "$here/compose.yml")
 core_pid=
 gateway_pid=
 stack_started=
 remove_image=
+startup_timeout=${MCP_E2E_STARTUP_TIMEOUT:-900}
 
 cleanup() {
     status=$?
@@ -32,7 +33,7 @@ cleanup() {
         "${compose[@]}" logs --no-color >"$report/compose.log" 2>&1 || true
         "${compose[@]}" down -v --remove-orphans || status=1
     fi
-    if [[ -n "$remove_image" ]]; then
+    if [[ -n "$remove_image" ]] && docker image inspect mysql:8.0.36 >/dev/null 2>&1; then
         docker image rm mysql:8.0.36 || status=1
     fi
     rm -rf "$scratch"
@@ -44,7 +45,8 @@ trap 'exit 143' TERM
 
 wait_for() {
     local pid=$1 url=$2 expected=$3
-    for (( attempt=0; attempt<180; attempt++ )); do
+    local deadline=$((SECONDS + startup_timeout))
+    while (( SECONDS < deadline )); do
         kill -0 "$pid" 2>/dev/null || break
         if curl -sS --max-time 2 --write-out '\n%{http_code}\n' "$url" 2>/dev/null | rg -i "$expected" >/dev/null; then
             return
@@ -81,7 +83,7 @@ java -Xmx768m -Dmcp.enabled=true -Dredis.enable=false \
     -Djdbc.driverClassName=com.mysql.jdbc.Driver \
     "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true" \
     -Djdbc.username=root -Djdbc.password=root \
-    -jar "$CORE_RUNNER_JAR" -Aaddress=127.0.0.1 --port "$CORE_PORT" --temp-directory "$scratch/tomcat" "$CORE_WAR" >"$report/core.log" 2>&1 &
+    -jar "$CORE_RUNNER_JAR" -Aaddress=127.0.0.1 --bind-on-init false --port "$CORE_PORT" --temp-directory "$scratch/tomcat" "$CORE_WAR" >"$report/core.log" 2>&1 &
 core_pid=$!
 wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
 

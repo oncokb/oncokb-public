@@ -1,9 +1,9 @@
 START TRANSACTION;
-INSERT INTO jhi_user (id, login, password_hash, email, activated, lang_key, created_by)
-SELECT 9101, 'mcp-e2e-api', password_hash, 'mcp-e2e-api@example.invalid', TRUE, 'en', 'mcp-e2e'
+INSERT INTO jhi_user (id, login, password_hash, email, activated, lang_key, created_by, created_date)
+SELECT 9101, 'mcp-e2e-api', password_hash, 'mcp-e2e-api@example.invalid', TRUE, 'en', 'mcp-e2e', UTC_TIMESTAMP()
 FROM jhi_user WHERE id = 4
 UNION ALL
-SELECT 9102, 'mcp-e2e-service', password_hash, 'mcp-e2e-service@example.invalid', TRUE, 'en', 'mcp-e2e'
+SELECT 9102, 'mcp-e2e-service', password_hash, 'mcp-e2e-service@example.invalid', TRUE, 'en', 'mcp-e2e', UTC_TIMESTAMP()
 FROM jhi_user WHERE id = 4;
 
 INSERT INTO jhi_user_authority (user_id, authority_name)

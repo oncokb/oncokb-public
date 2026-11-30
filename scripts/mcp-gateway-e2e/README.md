@@ -4,7 +4,7 @@ The suite runs the Java 8 gateway with the dev profile and OncoKB core with MCP 
 
 ## Run locally
 
-Install Java 8, Maven, Docker Compose v2, ripgrep, and uv. Check out core at `3ea5d8fa61faa326a8d9485c83bebde3f343e1ff` (includes oncokb/oncokb#4283). From the gateway checkout:
+Install Java 8, Maven, Docker Compose v2, ripgrep, and uv. Check out core at `3ea5d8fa61faa326a8d9485c83bebde3f343e1ff` (includes oncokb/oncokb#4283). Run these commands from the gateway checkout.
 
 ```sh
 export JAVA_HOME=$(/usr/libexec/java_home -v 1.8) # macOS
@@ -16,7 +16,7 @@ The launcher builds core from an archive of the checkout's HEAD into a temporary
 
 The default ports are `CORE_DB_PORT=43306`, `GATEWAY_DB_PORT=43307`, `CORE_PORT=48080`, `UPSTREAM_PORT=48081`, and `GATEWAY_PORT=49095`. Run one instance of this benchmark per Docker daemon at a time. The launcher stops its JVMs, deletes its Compose volumes, and removes the MySQL image if it pulled it.
 
-Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
+Set `MCP_E2E_STARTUP_TIMEOUT` to override the 900-second readiness deadline for each JVM. Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
 
 ## Coverage
 
