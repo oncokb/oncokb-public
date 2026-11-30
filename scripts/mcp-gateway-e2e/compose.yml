@@ -26,6 +26,7 @@ services:
       - "127.0.0.1:${GATEWAY_DB_PORT:-43307}:3306"
     volumes:
       - gateway-data:/var/lib/mysql
+      - "./gateway-db-init.sql:/docker-entrypoint-initdb.d/metrics.sql:ro"
     healthcheck:
       test: ["CMD", "mysql", "-h127.0.0.1", "-uroot", "-proot", "oncokb_public", "-e", "SELECT 1"]
       interval: 2s

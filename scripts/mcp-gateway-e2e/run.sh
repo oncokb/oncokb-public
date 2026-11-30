@@ -46,7 +46,7 @@ wait_for() {
     local pid=$1 url=$2 expected=$3
     for (( attempt=0; attempt<180; attempt++ )); do
         kill -0 "$pid" 2>/dev/null || break
-        if curl -fsS --max-time 2 "$url" 2>/dev/null | rg -qi "$expected"; then
+        if curl -sS --max-time 2 --write-out '\n%{http_code}\n' "$url" 2>/dev/null | rg -i "$expected" >/dev/null; then
             return
         fi
         sleep 1
@@ -76,14 +76,14 @@ if ! docker image inspect mysql:8.0.36 >/dev/null 2>&1; then
     remove_image=1
 fi
 stack_started=1
-"${compose[@]}" up -d --wait
+"${compose[@]}" up -d --wait --wait-timeout 180
 java -Xmx768m -Dmcp.enabled=true -Dredis.enable=false \
     -Djdbc.driverClassName=com.mysql.jdbc.Driver \
-    "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false" \
+    "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true" \
     -Djdbc.username=root -Djdbc.password=root \
-    -jar "$CORE_RUNNER_JAR" --host 127.0.0.1 --port "$CORE_PORT" "$CORE_WAR" >"$report/core.log" 2>&1 &
+    -jar "$CORE_RUNNER_JAR" -Aaddress=127.0.0.1 --port "$CORE_PORT" --temp-directory "$scratch/tomcat" "$CORE_WAR" >"$report/core.log" 2>&1 &
 core_pid=$!
-wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/info" '"version"[[:space:]]*:[[:space:]]*"v?7[.]1"'
+wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
 
 java -Xmx768m -jar "$GATEWAY_JAR" \
     --spring.profiles.active=dev --spring.devtools.restart.enabled=false \
@@ -92,8 +92,22 @@ java -Xmx768m -jar "$GATEWAY_JAR" \
     --spring.jpa.show-sql=false "--application.api-proxy-url=http://127.0.0.1:$UPSTREAM_PORT" \
     --application.token-usage-check=/api/v1/mcp --application.mcp-read-timeout-ms=5000 >"$report/gateway.log" 2>&1 &
 gateway_pid=$!
-wait_for "$gateway_pid" "http://127.0.0.1:$GATEWAY_PORT/management/health" '"status"[[:space:]]*:[[:space:]]*"UP"'
+wait_for "$gateway_pid" "http://127.0.0.1:$GATEWAY_PORT/api/v1/mcp" '^401$'
+# Dev starts Liquibase asynchronously. Wait for the tables and its schema lock.
+for (( attempt=0; attempt<120; attempt++ )); do
+    if "${compose[@]}" exec -T gateway-db mysql -N -uroot -proot oncokb_public \
+        -e "SELECT (COUNT(*) = 1) AND NOT (SELECT LOCKED FROM DATABASECHANGELOGLOCK WHERE ID = 1)
+            FROM token WHERE id = 4; SELECT 1 FROM token_stats LIMIT 0;" \
+        2>"$report/gateway-schema.log" | rg -qx 1; then
+        break
+    fi
+    sleep 1
+done
+if (( attempt == 120 )); then
+    echo "Gateway schema did not become ready. See $report/gateway-schema.log." >&2
+    exit 1
+fi
 "${compose[@]}" exec -T gateway-db mysql -uroot -proot oncokb_public <"$here/seed.sql"
-uv run --isolated --python 3.12 --with-requirements "$here/requirements.txt" \
-    pytest -q -rx --tb=short --durations=0 --junitxml="$report/junit.xml" "$here/test_gateway.py" \
+PYTHONDONTWRITEBYTECODE=1 uv run --isolated --python 3.12 --with-requirements "$here/requirements.lock" \
+    pytest -p no:cacheprovider -q -rx --tb=short --durations=0 --junitxml="$report/junit.xml" "$here/test_gateway.py" \
     2>&1 | tee "$report/pytest.log"

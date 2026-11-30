@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 35
     env:
       CORE_SOURCE: ${{ github.workspace }}/core-source
-      MCP_E2E_REPORT_DIR: ${{ runner.temp }}/mcp-gateway-e2e
+      MCP_E2E_REPORT_DIR: ${{ github.workspace }}/target/mcp-gateway-e2e
     steps:
       - uses: actions/checkout@v4
         with:

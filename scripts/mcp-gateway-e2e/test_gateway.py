@@ -1,19 +1,17 @@
 import asyncio
 import json
 import os
-import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import pymysql
 import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-HERE = Path(__file__).resolve().parent
 PATH = "/api/v1/mcp"
 VERSION = "2025-11-25"
 TOOL = "annotate_mutations_byProteinChange"
@@ -82,20 +80,16 @@ def upstream():
 
 
 def usage():
-    command = [
-        "docker", "compose", "-f", str(HERE / "compose.yml"), "exec", "-T", "gateway-db",
-        "mysql", "-NBr", "-uroot", "-proot", "-e",
-        """SELECT t.user_id, s.resource, SUM(s.usage_count)
-           FROM oncokb_public.token_stats s JOIN oncokb_public.token t ON t.id = s.token_id
-           WHERE t.user_id IN (4, 5, 9101, 9102)
-           GROUP BY t.user_id, s.resource""",
-    ]
-    rows = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
-    result = {}
-    for row in rows:
-        user_id, resource, count = row.split("\t")
-        result[int(user_id), resource] = int(count)
-    return result
+    with pymysql.connect(
+        host="127.0.0.1", port=int(os.getenv("GATEWAY_DB_PORT", "43307")),
+        user="root", password="root", connect_timeout=5, read_timeout=5,
+    ) as db, db.cursor() as cursor:
+        cursor.execute("""SELECT t.user_id, s.resource, SUM(s.usage_count)
+                          FROM oncokb_public.token_stats s
+                          JOIN oncokb_public.token t ON t.id = s.token_id
+                          WHERE t.user_id IN (4, 5, 9101, 9102)
+                          GROUP BY t.user_id, s.resource""")
+        return {(user_id, resource): int(count) for user_id, resource, count in cursor}
 
 
 def delta(before):
@@ -210,7 +204,7 @@ def test_json_rpc_errors_are_free(method, params, code):
 
 def test_tool_error_is_free():
     before = usage()
-    result = rpc_body(rpc("tools/call", {"name": TOOL, "arguments": {}}))["result"]
+    result = rpc_body(rpc("tools/call", {"name": TOOL, "arguments": {**ARGS, "hugoSymbol": 42}}))["result"]
     assert result["isError"] is True
     assert_no_usage(before)
 

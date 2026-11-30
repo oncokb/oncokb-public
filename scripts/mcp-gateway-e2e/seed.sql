@@ -1,3 +1,4 @@
+START TRANSACTION;
 INSERT INTO jhi_user (id, login, password_hash, email, activated, lang_key, created_by)
 SELECT 9101, 'mcp-e2e-api', password_hash, 'mcp-e2e-api@example.invalid', TRUE, 'en', 'mcp-e2e'
 FROM jhi_user WHERE id = 4
@@ -14,3 +15,5 @@ VALUES
   (9102, 'deadbeef-0000-4000-8000-000000009102', UTC_TIMESTAMP(), '2099-01-01', 0, FALSE, 9102);
 
 UPDATE token SET expiration = '2099-01-01' WHERE id IN (4, 5);
+
+COMMIT;
