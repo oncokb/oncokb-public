@@ -18,6 +18,8 @@ TOOL = "annotate_mutations_byProteinChange"
 RESOURCE = f"POST {PATH}#{TOOL}"
 API = "deadbeef-0000-4000-8000-000000009101"
 SERVICE = "deadbeef-0000-4000-8000-000000009102"
+# Barrier calls use their own user so their write cannot stand in for a case write.
+BARRIER = "deadbeef-0000-4000-8000-000000009103"
 USER = "e39b49d3-708e-46ef-bd9f-2b5d4ad4033a"
 WEBSITE = "585ee112-1ecb-47a1-b29e-7eac70e1f442"
 ARGS = {"hugoSymbol": "BRAF", "alteration": "V600E", "tumorType": "Melanoma"}
@@ -30,7 +32,7 @@ GATEWAY = f"http://127.0.0.1:{os.getenv('GATEWAY_PORT', '49095')}{PATH}"
 CORE = f"http://127.0.0.1:{os.getenv('CORE_PORT', '48080')}"
 REQUEST_LIMIT = 1048576
 REQUEST_ID = "gateway-e2e"
-BARRIER_USER = 9101
+BARRIER_USER = 9103
 # Matches the positive-write window. A missing barrier write fails after it.
 USAGE_TIMEOUT = 10
 
@@ -113,7 +115,7 @@ def usage():
         cursor.execute("""SELECT t.user_id, s.resource, SUM(s.usage_count)
                           FROM oncokb_public.token_stats s
                           JOIN oncokb_public.token t ON t.id = s.token_id
-                          WHERE t.user_id IN (4, 5, 9101, 9102)
+                          WHERE t.user_id IN (4, 5, 9101, 9102, 9103)
                           GROUP BY t.user_id, s.resource""")
         return {(user_id, resource): int(count) for user_id, resource, count in cursor}
 
@@ -127,29 +129,26 @@ def delta(before):
     }
 
 
-def wait_for_usage(before, expected, timeout=USAGE_TIMEOUT):
-    deadline = time.monotonic() + timeout
-    observed = delta(before)
-    while observed != expected and time.monotonic() < deadline:
-        time.sleep(0.1)
-        observed = delta(before)
-    return observed
-
-
 def assert_usage(before, expected=None):
     """Assert the usage delta since `before` equals `expected` after a barrier.
 
     The gateway queues usage writes on the request thread before it responds,
     and the launcher runs the writer pool with one thread, so writes commit in
-    request order. A successful barrier call made after the scenario therefore
-    commits after any write the scenario queued. Once the barrier is visible,
-    the total must equal the expected writes plus the barrier and nothing else.
+    request order. A successful barrier call made after the case, by a user no
+    case uses, therefore commits after any write the case queued. Once the
+    barrier write is visible, the delta must be the expected writes plus the
+    barrier and nothing else.
     """
-    expected = dict(expected or {})
-    assert rpc_body(rpc("tools/call", CALL, token=API))["result"]["isError"] is False
+    assert (
+        rpc_body(rpc("tools/call", CALL, token=BARRIER))["result"]["isError"] is False
+    )
     barrier = (BARRIER_USER, RESOURCE)
-    expected[barrier] = expected.get(barrier, 0) + 1
-    assert wait_for_usage(before, expected) == expected
+    deadline = time.monotonic() + USAGE_TIMEOUT
+    observed = delta(before)
+    while barrier not in observed and time.monotonic() < deadline:
+        time.sleep(0.1)
+        observed = delta(before)
+    assert observed == {**(expected or {}), barrier: 1}
 
 
 def assert_no_usage(before):
