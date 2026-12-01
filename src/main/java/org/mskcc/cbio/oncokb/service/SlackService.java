@@ -220,13 +220,37 @@ public class SlackService {
                 MailType.TRIAL_ACCOUNT_IS_ACTIVATED,
                 "Trial Account Activated",
                 applicationProperties.getEmailAddresses().getLicenseAddress(),
+                applicationProperties.getEmailAddresses().getLicenseAddress(),
                 applicationProperties.getEmailAddresses().getContactAddress(),
-                null,
                 null,
                 context
             );
         } catch (IOException e) {
             log.warn("Failed to send trial agreement confirmation message to slack", e);
+        }
+    }
+
+    @Async
+    public void sendConfirmationOnUserAcceptsBenchmarkingAgreement(UserDTO userDTO) {
+        Payload payload = Payload.builder()
+            .text(userDTO.getEmail() + " has read and agreed to the benchmarking agreement.")
+            .build();
+
+        try {
+            slack.send(this.applicationProperties.getSlack().getUserRegistrationWebhook(), payload);
+
+            mailService.sendEmailFromTemplate(
+                userDTO,
+                MailType.BENCHMARKING_AGREEMENT_IS_ACCEPTED,
+                "Benchmarking Agreement Accepted",
+                applicationProperties.getEmailAddresses().getLicenseAddress(),
+                applicationProperties.getEmailAddresses().getLicenseAddress(),
+                applicationProperties.getEmailAddresses().getContactAddress(),
+                null,
+                null
+            );
+        } catch (IOException e) {
+            log.warn("Failed to send benchmarking agreement confirmation message to slack", e);
         }
     }
 
@@ -894,6 +918,7 @@ public class SlackService {
         String callbackId = null;
         String subject = null;
         String intro = DEFAULT_INTRO;
+        boolean isBenchmarkingAgreement = false;
         if (mailOption.isPresent()) {
             try {
                 title.setText(mailOption.get().getModalTitle().orElse(""));
@@ -903,6 +928,10 @@ public class SlackService {
                     intro = "Thank you for your interest in OncoKB.\n\n";
                 } else if (MailType.HOSPITAL_APPROVAL_HIGH_VOLUME.equals(mailOption.get().getMailType())) {
                     intro = "";
+                } else if (MailType.BENCHMARKING_AGREEMENT.equals(mailOption.get().getMailType())) {
+                    subject = "OncoKB Benchmarking Agreement";
+                    intro = "";
+                    isBenchmarkingAgreement = true;
                 }
             } catch (Exception e) {
                 log.warn("Unable to find email template file");
@@ -911,12 +940,19 @@ public class SlackService {
         StringBuilder bodySb = new StringBuilder().append(GREETING).append(intro);
         if (mailOption.isPresent()) {
             try {
-                bodySb.append(getStringFromResourceTemplateMailTextFile(mailOption.get().getMailType().getStringTemplateName().orElse("")));
+                bodySb.append(getStringFromResourceTemplateMailTextFile(
+                    mailOption.get().getMailType().getStringTemplateName().orElse(""),
+                    userDTO
+                ));
             } catch (Exception e) {
                 log.warn("Unable to find email template file");
             }
         }
-        bodySb.append(CLOSING);
+        // The benchmarking agreement link is not editable: it is added by the email template between
+        // the two editable message inputs, and the activation key is only generated when the email is sent.
+        if (!isBenchmarkingAgreement) {
+            bodySb.append(CLOSING);
+        }
 
         layoutBlocks.add(InputBlock.builder()
             .label(PlainTextObject.builder().text("Subject").build())
@@ -924,10 +960,21 @@ public class SlackService {
             .blockId(SUBJECT_INPUT.getId())
             .build());
         layoutBlocks.add(InputBlock.builder()
-            .label(PlainTextObject.builder().text("Body").build())
+            .label(PlainTextObject.builder().text(isBenchmarkingAgreement ? "Message before link" : "Body").build())
             .element(PlainTextInputElement.builder().multiline(true).initialValue(bodySb.toString()).actionId(INPUT_BODY.getId()).build())
             .blockId(BODY_INPUT.getId())
             .build());
+        if (isBenchmarkingAgreement) {
+            layoutBlocks.add(ContextBlock.builder()
+                .elements(Collections.singletonList(MarkdownTextObject.builder().text(":link: _The benchmarking agreement link will be inserted here._").build()))
+                .blockId(BENCHMARKING_AGREEMENT_LINK_PLACEHOLDER.getId())
+                .build());
+            layoutBlocks.add(InputBlock.builder()
+                .label(PlainTextObject.builder().text("Message after link").build())
+                .element(PlainTextInputElement.builder().multiline(true).initialValue(CLOSING.trim()).actionId(INPUT_BODY_AFTER_LINK.getId()).build())
+                .blockId(BODY_AFTER_LINK_INPUT.getId())
+                .build());
+        }
         return View.builder()
             .type("modal")
             .title(title)
@@ -952,7 +999,7 @@ public class SlackService {
         return null;
     }
 
-    private String getStringFromResourceTemplateMailTextFile(String fileName) {
+    private String getStringFromResourceTemplateMailTextFile(String fileName, UserDTO userDTO) {
         StringBuilder sb = new StringBuilder();
 
         URL targetFileUrl = getClass().getClassLoader().getResource("templates/mail/" + fileName);
@@ -964,7 +1011,11 @@ public class SlackService {
             }
         }
 
-        return sb.toString();
+        String emailBody = sb.toString();
+        if (userDTO != null) {
+            emailBody = emailBody.replace("{email}", userDTO.getEmail() == null ? "" : userDTO.getEmail());
+        }
+        return emailBody.replace("{baseUrl}", applicationProperties.getBaseUrl());
     }
 
     private Optional<LayoutBlock> getBlockWithId(List<LayoutBlock> blocks, BlockId blockId) {

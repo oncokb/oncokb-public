@@ -3,12 +3,14 @@ package org.mskcc.cbio.oncokb.web.rest;
 import com.google.gson.Gson;
 import com.slack.api.app_backend.interactive_components.payload.BlockActionPayload;
 import com.slack.api.app_backend.views.payload.ViewSubmissionPayload;
+import com.slack.api.model.view.ViewState;
 import com.slack.api.util.json.GsonFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.mskcc.cbio.oncokb.domain.CompanyCandidate;
 import org.mskcc.cbio.oncokb.domain.UnknownPayload;
 import org.mskcc.cbio.oncokb.domain.User;
 import org.mskcc.cbio.oncokb.domain.enumeration.LicenseType;
+import org.mskcc.cbio.oncokb.domain.enumeration.MailType;
 import org.mskcc.cbio.oncokb.repository.UserRepository;
 import org.mskcc.cbio.oncokb.security.AuthoritiesConstants;
 import org.mskcc.cbio.oncokb.service.MailService;
@@ -28,6 +30,7 @@ import springfox.documentation.annotations.ApiIgnore;
 
 import javax.mail.MessagingException;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -188,10 +191,23 @@ public class SlackController {
                     if (actionId == (curMailOption.getConfirmActionId().orElse(null)))
                         mailOption = curMailOption;
                 }
-                mailService.sendEmailFromSlack(userDTO,
-                    viewSubmissionPayload.getView().getState().getValues().get(BlockId.SUBJECT_INPUT.getId()).get(ActionId.INPUT_SUBJECT.getId()).getValue(),
-                    viewSubmissionPayload.getView().getState().getValues().get(BlockId.BODY_INPUT.getId()).get(ActionId.INPUT_BODY.getId()).getValue(),
-                    mailOption.getMailType(), viewSubmissionPayload.getUser().getName());
+                Map<String, Map<String, ViewState.Value>> inputValues = viewSubmissionPayload.getView().getState().getValues();
+                String subject = inputValues.get(BlockId.SUBJECT_INPUT.getId()).get(ActionId.INPUT_SUBJECT.getId()).getValue();
+                String body = inputValues.get(BlockId.BODY_INPUT.getId()).get(ActionId.INPUT_BODY.getId()).getValue();
+                String sendBy = viewSubmissionPayload.getUser().getName();
+                if (MailType.BENCHMARKING_AGREEMENT.equals(mailOption.getMailType())) {
+                    // Generate the activation key only when the email is actually sent, so opening and
+                    // cancelling the modal does not invalidate a link the user already received.
+                    Optional<String> activationKey = userService.initiateBenchmarkingAgreement(userDTO.getLogin());
+                    if (activationKey.isPresent()) {
+                        String bodyAfterLink = inputValues.get(BlockId.BODY_AFTER_LINK_INPUT.getId()).get(ActionId.INPUT_BODY_AFTER_LINK.getId()).getValue();
+                        mailService.sendBenchmarkingAgreementEmail(userDTO, subject, body, bodyAfterLink, activationKey.get(), sendBy);
+                    } else {
+                        log.error("Unable to initiate benchmarking agreement for user {}", userDTO.getLogin());
+                    }
+                } else {
+                    mailService.sendEmailFromSlack(userDTO, subject, body, mailOption.getMailType(), sendBy);
+                }
                 this.slackService.sendLatestBlocks(
                     viewSubmissionPayload.getResponseUrls().get(0).getResponseUrl(),
                     userDTO,

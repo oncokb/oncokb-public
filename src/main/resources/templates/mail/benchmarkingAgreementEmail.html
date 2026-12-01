@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <title th:text="#{email.benchmarking.agreement.title}"></title>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <link rel="shortcut icon" th:href="@{|${baseUrl}/favicon.ico|}" />
+</head>
+<body>
+<!-- The surrounding text is written by an admin in Slack; th:text escapes it and pre-line keeps its line breaks. -->
+<p style="white-space: pre-line" th:text="${bodyBeforeLink}"></p>
+
+<p>
+  <a th:href="${benchmarkingAgreementLink}" th:text="${benchmarkingAgreementLink}">Benchmarking Agreement Link</a>
+</p>
+
+<p style="white-space: pre-line" th:text="${bodyAfterLink}"></p>
+</body>
+</html>

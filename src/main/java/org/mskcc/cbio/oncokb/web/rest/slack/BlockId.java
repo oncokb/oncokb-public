@@ -27,8 +27,11 @@ public enum BlockId {
     , COLLAPSED("collapsed")
     , SUBJECT_INPUT("subject-input")
     , BODY_INPUT("body-input")
+    , BODY_AFTER_LINK_INPUT("body-after-link-input")
+    , BENCHMARKING_AGREEMENT_LINK_PLACEHOLDER("benchmarking-agreement-link-placeholder")
     , API_ACCESS("api-access")
     , COUNTRY_WARNING("country-warning")
+    , SEND_BENCHMARKING_AGREEMENT_NOTE("send-benchmarking-agreement-note")
     ;
 
     String id;

@@ -69,6 +69,10 @@ public class MailService {
 
     private static final String EXPIRE_IN_DAYS = "expiresInDays";
     private static final String EMAIL_TITLE = "emailTitle";
+    private static final String BODY_BEFORE_LINK = "bodyBeforeLink";
+    private static final String BODY_AFTER_LINK = "bodyAfterLink";
+    private static final String BENCHMARKING_AGREEMENT_LINK = "benchmarkingAgreementLink";
+    private static final String UNKNOWN_SLACK_SENDER = "Through slack, unknown sender";
     private final JHipsterProperties jHipsterProperties;
 
     private final ApplicationProperties applicationProperties;
@@ -275,11 +279,25 @@ public class MailService {
                 ccAddress = defaultEmailSendFrom;
             }
             sendEmail(user.getEmail(), defaultEmailSendFrom, ccAddress, subject, body, null, false, false);
-            addUserMailsRecord(user, mailType, defaultEmailSendFrom, StringUtils.isNotEmpty(sendBy) ? sendBy : "Through slack, unknown sender");
+            addUserMailsRecord(user, mailType, defaultEmailSendFrom, StringUtils.isNotEmpty(sendBy) ? sendBy : UNKNOWN_SLACK_SENDER);
             log.info("Sent email to User '{}'", user.getEmail());
         } catch (MailException | MessagingException e) {
             log.error("Email could not be sent to user '{}'", user.getEmail(), e);
         }
+    }
+
+    /**
+     * Sends the benchmarking agreement email composed in Slack. The admin-edited text is rendered
+     * (escaped) by the template on either side of the agreement link, which the template owns.
+     */
+    @Async
+    public void sendBenchmarkingAgreementEmail(UserDTO user, String subject, String bodyBeforeLink, String bodyAfterLink, String activationKey, String sendBy) {
+        Context context = new Context();
+        context.setVariable(BODY_BEFORE_LINK, bodyBeforeLink);
+        context.setVariable(BODY_AFTER_LINK, bodyAfterLink);
+        context.setVariable(BENCHMARKING_AGREEMENT_LINK, applicationProperties.getBaseUrl() + "/account/benchmarking-agreement?key=" + activationKey);
+        sendEmailFromTemplate(user, MailType.BENCHMARKING_AGREEMENT, subject,
+            jHipsterProperties.getMail().getFrom(), null, StringUtils.isNotEmpty(sendBy) ? sendBy : UNKNOWN_SLACK_SENDER, context);
     }
 
     @Async
