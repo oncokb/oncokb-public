@@ -49,6 +49,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +57,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -158,13 +160,35 @@ class McpGatewayTest {
         verifyNoInteractions(tokenStats);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {AuthoritiesConstants.API, AuthoritiesConstants.ROLE_SERVICE_ACCOUNT})
-    void permitsAnnotationRolesOnExactPath(String role) throws Exception {
-        UUID token = token(role);
+    @Test
+    void permitsApiUsersOnExactPath() throws Exception {
+        UUID token = token(AuthoritiesConstants.API);
         mvc.perform(request(token, "")).andExpect(status().isAccepted());
         mvc.perform(post(PATH + "/other").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
         assertThat(CORE_REQUESTS).hasSize(1);
+    }
+
+    @Test
+    void rejectsServiceAccountForMcpButPermitsAnnotation() throws Exception {
+        UUID token = token(AuthoritiesConstants.ROLE_SERVICE_ACCOUNT);
+        mvc.perform(request(token, toolCall("1", "get_levels")).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isForbidden());
+        assertThat(CORE_REQUESTS).isEmpty();
+        verifyNoInteractions(tokenStats);
+
+        mvc.perform(get("/api/v1/annotate/mutations/byProteinChange")
+                .header("Authorization", "Bearer " + token).queryParam("status", "200"))
+            .andExpect(status().isOk());
+        assertThat(CORE_REQUESTS).hasSize(1);
+    }
+
+    @Test
+    void rejectsServiceAccountWithApiAuthority() throws Exception {
+        UUID token = token(AuthoritiesConstants.ROLE_SERVICE_ACCOUNT, AuthoritiesConstants.API);
+        mvc.perform(request(token, toolCall("1", "get_levels")).queryParam("status", "200").queryParam("reply", "success"))
+            .andExpect(status().isForbidden());
+        assertThat(CORE_REQUESTS).isEmpty();
+        verifyNoInteractions(tokenStats);
     }
 
     @Test
@@ -424,11 +448,11 @@ class McpGatewayTest {
         }
     }
 
-    private UUID token(String role) {
+    private UUID token(String... roles) {
         UUID token = UUID.randomUUID();
         when(tokenProvider.validateToken(token)).thenReturn(true);
         when(tokenProvider.getAuthentication(token)).thenReturn(new UsernamePasswordAuthenticationToken(
-            token.toString(), token, Collections.singleton(new SimpleGrantedAuthority(role))));
+            token.toString(), token, Arrays.stream(roles).map(SimpleGrantedAuthority::new).collect(Collectors.toList())));
         return token;
     }
 

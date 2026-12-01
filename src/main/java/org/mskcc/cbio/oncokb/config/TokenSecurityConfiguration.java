@@ -149,7 +149,8 @@ public class TokenSecurityConfiguration extends WebSecurityConfigurerAdapter {
             .antMatchers("/api/v1/utils/allGenomicIndicators.txt").hasAnyAuthority(AuthoritiesConstants.PREMIUM_USER, AuthoritiesConstants.ADMIN, AuthoritiesConstants.DATA_DOWNLOAD)
             .antMatchers("/api/v1/utils/genomicIndicators").hasAnyAuthority(AuthoritiesConstants.PREMIUM_USER, AuthoritiesConstants.ADMIN)
 
-            .antMatchers(MCP_PATH).hasAnyAuthority(AuthoritiesConstants.API, AuthoritiesConstants.ROLE_SERVICE_ACCOUNT)
+            .antMatchers(MCP_PATH).access("hasAuthority('" + AuthoritiesConstants.API
+                + "') and !hasAuthority('" + AuthoritiesConstants.ROLE_SERVICE_ACCOUNT + "')")
             .antMatchers("/api/v1/**").hasAnyAuthority(AuthoritiesConstants.ADMIN)
 
             .antMatchers("/api/account/reset-password/init").permitAll()
