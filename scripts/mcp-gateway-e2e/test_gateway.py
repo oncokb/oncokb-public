@@ -39,8 +39,11 @@ USAGE_TIMEOUT = 10
 
 @pytest.fixture(scope="session", autouse=True)
 def upstream():
+    requests = []
+
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            requests.append(self.path)
             body = self.rfile.read(int(self.headers["Content-Length"]))
             mode = urlsplit(self.path).query
             if mode == "fault=disconnect":
@@ -94,7 +97,7 @@ def upstream():
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield
+            yield requests
         finally:
             server.shutdown()
             thread.join()
@@ -193,32 +196,38 @@ def test_auth_denied(token, status):
     assert_no_usage(before)
 
 
-@pytest.mark.parametrize(
-    ("token", "user_id"), [(API, 9101), (SERVICE, 9102)], ids=["api", "service-account"]
-)
-def test_sdk_handshake_discovery_annotation(token, user_id):
+def test_service_account_denied(upstream):
+    before = usage()
+    forwarded = len(upstream)
+    assert rpc("tools/call", CALL, token=SERVICE).status_code == 403
+    assert len(upstream) == forwarded
+    assert_no_usage(before)
+    assert len(upstream) == forwarded + 1  # Only the API-user usage barrier.
+
+
+def test_sdk_handshake_discovery_annotation():
     async def exercise():
         before = usage()
-        async with httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {token}"}, timeout=30
-        ) as http:
-            async with streamable_http_client(GATEWAY, http_client=http) as (
+        async with (
+            httpx.AsyncClient(
+                headers={"Authorization": f"Bearer {API}"}, timeout=30
+            ) as http,
+            streamable_http_client(GATEWAY, http_client=http) as (
                 read,
                 write,
                 _,
-            ):
-                async with ClientSession(read, write) as session:
-                    assert (await session.initialize()).protocolVersion == VERSION
-                    assert TOOL in {
-                        tool.name for tool in (await session.list_tools()).tools
-                    }
-                    # The barrier in assert_one_use also covers initialize and tools/list.
-                    result = await session.call_tool(TOOL, ARGS)
-                    assert not result.isError
-                    data = result.structuredContent
-                    assert data["geneExist"] and data["variantExist"]
-                    assert data["query"]["alteration"] == "V600E"
-                    assert_one_use(before, user_id)
+            ),
+            ClientSession(read, write) as session,
+        ):
+            assert (await session.initialize()).protocolVersion == VERSION
+            assert TOOL in {tool.name for tool in (await session.list_tools()).tools}
+            # The barrier in assert_one_use also covers initialize and tools/list.
+            result = await session.call_tool(TOOL, ARGS)
+            assert not result.isError
+            data = result.structuredContent
+            assert data["geneExist"] and data["variantExist"]
+            assert data["query"]["alteration"] == "V600E"
+            assert_one_use(before, 9101)
 
     asyncio.run(exercise())
 
