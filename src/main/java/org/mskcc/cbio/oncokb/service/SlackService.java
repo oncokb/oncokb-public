@@ -937,8 +937,13 @@ public class SlackService {
                 log.warn("Unable to find email template file");
             }
         }
-        StringBuilder bodySb = new StringBuilder().append(GREETING).append(intro);
-        if (mailOption.isPresent()) {
+        StringBuilder bodySb = new StringBuilder();
+        if (isBenchmarkingAgreement) {
+            bodySb.append(MailService.getDefaultBenchmarkingAgreementBodyBeforeLink(userDTO));
+        } else {
+            bodySb.append(GREETING).append(intro);
+        }
+        if (mailOption.isPresent() && !isBenchmarkingAgreement) {
             try {
                 bodySb.append(getStringFromResourceTemplateMailTextFile(
                     mailOption.get().getMailType().getStringTemplateName().orElse(""),
@@ -971,7 +976,7 @@ public class SlackService {
                 .build());
             layoutBlocks.add(InputBlock.builder()
                 .label(PlainTextObject.builder().text("Message after link").build())
-                .element(PlainTextInputElement.builder().multiline(true).initialValue(CLOSING.trim()).actionId(INPUT_BODY_AFTER_LINK.getId()).build())
+                .element(PlainTextInputElement.builder().multiline(true).initialValue(MailService.DEFAULT_BENCHMARKING_AGREEMENT_BODY_AFTER_LINK).actionId(INPUT_BODY_AFTER_LINK.getId()).build())
                 .blockId(BODY_AFTER_LINK_INPUT.getId())
                 .build());
         }

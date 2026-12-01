@@ -118,7 +118,15 @@ public class MailsController {
     ) {
         Optional<User> user = this.userService.getUserWithAuthoritiesByEmailIgnoreCase(to);
         if (user.isPresent()) {
-            mailService.sendEmailWithLicenseContext(userMapper.userToUserDTO(user.get()), mailType, from, cc, by);
+            UserDTO userDTO = userMapper.userToUserDTO(user.get());
+            if (MailType.BENCHMARKING_AGREEMENT.equals(mailType)) {
+                // The agreement link needs a fresh activation key, which only this path can create.
+                String activationKey = userService.initiateBenchmarkingAgreement(userDTO.getLogin())
+                    .orElseThrow(() -> new BadRequestAlertException("Unable to initiate the benchmarking agreement."));
+                mailService.sendDefaultBenchmarkingAgreementEmail(userDTO, activationKey, from, cc, by);
+            } else {
+                mailService.sendEmailWithLicenseContext(userDTO, mailType, from, cc, by);
+            }
             return ResponseEntity.ok().build();
         } else {
             throw new BadRequestAlertException("The user does not exist.");
