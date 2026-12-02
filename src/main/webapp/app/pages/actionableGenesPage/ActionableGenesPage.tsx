@@ -18,6 +18,7 @@ import {
   Treatment as EvidenceTreatment,
   TumorTypeEntity,
 } from 'app/shared/api/generated/OncoKbPrivateAPI';
+import Select from 'react-select';
 import {
   FdaLevelIcon,
   getCancerTypeNameFromOncoTreeType,
@@ -40,6 +41,7 @@ import {
 } from 'app/shared/utils/UrlUtils';
 import {
   ANNOTATION_PAGE_TAB_KEYS,
+  COMPONENT_PADDING,
   DEFAULT_REFERENCE_GENOME,
   FDA_LEVELS,
   LEVEL_CLASSIFICATION,
@@ -65,6 +67,7 @@ import { FilterTypes } from 'app/components/oncokbTable/filters/types';
 import { prefetchRelevantCancerTypeNames } from 'app/components/oncokbTable/filters/cancerTypeFilterUtils';
 import { AuthDownloadButton } from 'app/components/authDownloadButton/AuthDownloadButton';
 import LevelSelectionRow from './LevelSelectionRow';
+import CancerTypeSelect from 'app/shared/dropdown/CancerTypeSelect';
 import {
   ActionableGenesPageHashQueries,
   AlterationPageHashQueries,
@@ -102,6 +105,8 @@ type TreatmentRow = Treatment & { isTag?: boolean };
 
 const GENETIC_TYPE_COLUMN_ID = 'geneticType';
 
+type SelectOption = { label: string; value: string };
+
 type ActionableGenesPageProps = {
   authenticationStore: AuthenticationStore;
   routing: RouterStore;
@@ -127,6 +132,7 @@ export default class ActionableGenesPage extends React.Component<
     [LEVEL_TYPES.FDA]: false,
   };
   @observable collapseInit = false;
+  private cancerTypeSearchBarRequestId = 0;
 
   readonly evidencesByLevel = remoteData<EvidencesByLevel>({
     await: () => [],
@@ -314,6 +320,73 @@ export default class ActionableGenesPage extends React.Component<
     const newFilters = { ...this.columnFilters };
     columnIds.forEach(columnId => delete newFilters[columnId]);
     this.columnFilters = newFilters;
+  }
+
+  getColumnFilterValues(columnId: string): string[] {
+    const values = this.columnFilters[columnId] as Set<string> | undefined;
+    return values ? Array.from(values) : [];
+  }
+
+  getSearchBarSelectValue(columnId: string): SelectOption[] {
+    return this.getColumnFilterValues(columnId).map(value => ({
+      label: value,
+      value,
+    }));
+  }
+
+  /**
+   * The setting dropdown is single-select: no selection means both settings.
+   * If the table's column filter has both selected, that is equivalent, so
+   * the dropdown shows nothing selected.
+   */
+  @computed
+  get geneticTypeSelectValue(): SelectOption | null {
+    const values = this.getColumnFilterValues(GENETIC_TYPE_COLUMN_ID);
+    return values.length === 1 ? { label: values[0], value: values[0] } : null;
+  }
+
+  @action
+  onSearchBarSelectChange(columnId: string, selectedOptions: any) {
+    const values = ((selectedOptions || []) as SelectOption[]).map(
+      option => option.value
+    );
+    if (values.length > 0) {
+      this.setColumnFilter(columnId, values);
+    } else {
+      this.clearColumnFilters([columnId]);
+    }
+  }
+
+  /**
+   * Treatments matching every filter except the given column's own, so a
+   * multi-select dropdown keeps offering values that can be added to it.
+   */
+  getTreatmentsIgnoringColumnFilter(columnId: string): TreatmentRow[] {
+    const otherFilters = { ...this.tableColumnFilters };
+    delete otherFilters[columnId];
+    return filterByColumnFilters(
+      this.allTreatments,
+      this.columns,
+      otherFilters
+    );
+  }
+
+  @computed
+  get geneSearchBarOptions() {
+    return uniq(
+      this.getTreatmentsIgnoringColumnFilter(TABLE_COLUMN_KEY.HUGO_SYMBOL).map(
+        treatment => treatment.hugoSymbol
+      )
+    ).sort();
+  }
+
+  @computed
+  get drugSearchBarOptions() {
+    return uniq(
+      this.getTreatmentsIgnoringColumnFilter(TABLE_COLUMN_KEY.DRUGS)
+        .map(treatment => treatment.uniqueDrugs)
+        .flat()
+    ).sort();
   }
 
   @autobind
@@ -1073,6 +1146,114 @@ export default class ActionableGenesPage extends React.Component<
           ></meta>
         </Helmet>
         {levelSelectionSection}
+        <Row
+          style={{ paddingLeft: '0.5rem', paddingRight: '0.5rem' }}
+          className={'mb-2'}
+        >
+          {!this.fdaSectionIsOpen && (
+            <Col
+              className={classnames(...COMPONENT_PADDING)}
+              lg={this.drugRelatedLevelSelected ? 3 : 4}
+              xs={12}
+            >
+              <Select
+                value={this.geneticTypeSelectValue}
+                placeholder={'Germline / Somatic'}
+                options={[
+                  { value: 'Germline', label: 'Germline' },
+                  { value: 'Somatic', label: 'Somatic' },
+                ]}
+                isClearable={true}
+                onChange={(selectedOption: any) =>
+                  this.onSearchBarSelectChange(
+                    GENETIC_TYPE_COLUMN_ID,
+                    selectedOption ? [selectedOption] : []
+                  )
+                }
+              />
+            </Col>
+          )}
+          <Col
+            className={classnames(...COMPONENT_PADDING)}
+            lg={
+              this.fdaSectionIsOpen ? 6 : this.drugRelatedLevelSelected ? 3 : 4
+            }
+            xs={12}
+          >
+            <Select
+              isMulti
+              value={this.getSearchBarSelectValue(TABLE_COLUMN_KEY.HUGO_SYMBOL)}
+              placeholder={`${
+                this.geneSearchBarOptions.length
+              } actionable ${pluralize(
+                'gene',
+                this.geneSearchBarOptions.length
+              )}`}
+              options={this.geneSearchBarOptions.map(hugoSymbol => ({
+                value: hugoSymbol,
+                label: hugoSymbol,
+              }))}
+              isClearable={true}
+              onChange={(selectedOption: any) =>
+                this.onSearchBarSelectChange(
+                  TABLE_COLUMN_KEY.HUGO_SYMBOL,
+                  selectedOption
+                )
+              }
+            />
+          </Col>
+          <Col
+            className={classnames(...COMPONENT_PADDING)}
+            lg={
+              this.fdaSectionIsOpen ? 6 : this.drugRelatedLevelSelected ? 3 : 4
+            }
+            xs={12}
+          >
+            <CancerTypeSelect
+              isMulti
+              cancerTypes={this.getColumnFilterValues(
+                TABLE_COLUMN_KEY.EVIDENCE_CANCER_TYPE
+              )}
+              onChange={(selectedOptions: any) => {
+                const cancerTypes = ((selectedOptions ||
+                  []) as SelectOption[]).map(option => option.value);
+                // Ignore lookups that finish after a newer selection was made.
+                const requestId = ++this.cancerTypeSearchBarRequestId;
+                prefetchRelevantCancerTypeNames(cancerTypes).then(() => {
+                  if (requestId === this.cancerTypeSearchBarRequestId) {
+                    this.onSearchBarSelectChange(
+                      TABLE_COLUMN_KEY.EVIDENCE_CANCER_TYPE,
+                      selectedOptions
+                    );
+                  }
+                });
+              }}
+            />
+          </Col>
+          {this.drugRelatedLevelSelected && (
+            <Col className={classnames(...COMPONENT_PADDING)} lg={3} xs={12}>
+              <Select
+                isMulti
+                value={this.getSearchBarSelectValue(TABLE_COLUMN_KEY.DRUGS)}
+                placeholder={`${this.drugSearchBarOptions.length} ${pluralize(
+                  'drug',
+                  this.drugSearchBarOptions.length
+                )}`}
+                options={this.drugSearchBarOptions.map(drug => ({
+                  value: drug,
+                  label: drug,
+                }))}
+                isClearable={true}
+                onChange={(selectedOption: any) =>
+                  this.onSearchBarSelectChange(
+                    TABLE_COLUMN_KEY.DRUGS,
+                    selectedOption
+                  )
+                }
+              />
+            </Col>
+          )}
+        </Row>
         <Row className={'mb-2'}>
           <Col className="d-flex">
             <span>{this.filterResult}</span>
