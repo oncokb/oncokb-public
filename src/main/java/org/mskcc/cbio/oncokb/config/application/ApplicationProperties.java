@@ -23,6 +23,7 @@ public class ApplicationProperties {
     private String apiProxyUrl;
     private int mcpMaxRequestBytes = 1024 * 1024;
     private int mcpReadTimeoutMs = 30000;
+    private String mcpGatewaySecret;
     private String s3Bucket = "oncokb-v2";
     private SlackProperties slack;
     private ProjectProfile profile;
@@ -86,6 +87,14 @@ public class ApplicationProperties {
             throw new IllegalArgumentException("MCP read timeout must be positive");
         }
         this.mcpReadTimeoutMs = mcpReadTimeoutMs;
+    }
+
+    public String getMcpGatewaySecret() {
+        return mcpGatewaySecret;
+    }
+
+    public void setMcpGatewaySecret(String mcpGatewaySecret) {
+        this.mcpGatewaySecret = mcpGatewaySecret;
     }
 
     public String getApiProxyUrl() {

@@ -118,6 +118,8 @@ public class ApiProxy {
         ResponseEntity<byte[]> response;
         try {
             response = apiProxyService.exchangeMcpRequest(body, request);
+        } catch (ApiProxyService.MissingMcpGatewaySecretException e) {
+            return mcpError(HttpStatus.SERVICE_UNAVAILABLE, message.id, -32004, "MCP gateway is unavailable");
         } catch (RestClientException e) {
             if (e.contains(SocketTimeoutException.class) && !e.contains(ConnectTimeoutException.class)) {
                 return mcpError(HttpStatus.GATEWAY_TIMEOUT, message.id, -32001, "OncoKB core response timed out");

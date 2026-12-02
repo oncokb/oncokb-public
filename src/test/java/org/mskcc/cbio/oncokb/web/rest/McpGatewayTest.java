@@ -51,6 +51,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -81,6 +82,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "jhipster.clientApp.name=oncokbPublicApp")
 class McpGatewayTest {
     private static final String PATH = "/api/v1/mcp";
+    private static final String GATEWAY_TOKEN_HEADER = "X-OncoKB-Gateway-Token";
+    private static final String TEST_GATEWAY_SECRET = "test-only-gateway-secret-0123456789";
     private static final int MAX_REQUEST_BYTES = 32768;
     private static final String JSON = "application/json;charset=UTF-8";
     private static final byte[] ERROR = "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"Invalid params\"}}"
@@ -217,7 +220,8 @@ class McpGatewayTest {
                 .header("Authorization", "Bearer " + token).contentType(JSON)
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-03-26")
-                .header("Mcp-Session-Id", "session-1").cookie(new Cookie("session", "private")).content(body))
+                .header("Mcp-Session-Id", "session-1")
+                .header("x-oncokb-gateway-token", "client-supplied-value").cookie(new Cookie("session", "private")).content(body))
             .andExpect(status().is(upstreamStatus)).andExpect(header().string("Content-Type", JSON))
             .andExpect(header().string("Mcp-Session-Id", "from-core"))
             .andExpect(header().string("MCP-Protocol-Version", "2025-06-18"))
@@ -234,6 +238,28 @@ class McpGatewayTest {
         assertThat(upstream.sessionId).isEqualTo("session-1");
         assertThat(upstream.authorization).isNull();
         assertThat(upstream.cookie).isNull();
+        assertThat(upstream.gatewayTokens).containsExactly(TEST_GATEWAY_SECRET);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsMcpWithoutConfiguredGatewaySecret(boolean blank) throws Exception {
+        String configuredSecret = properties.getMcpGatewaySecret();
+        try {
+            properties.setMcpGatewaySecret(blank ? "  " : null);
+            mvc.perform(request(token(AuthoritiesConstants.API), toolCall("1", "get_levels"))
+                    .header(GATEWAY_TOKEN_HEADER, "client-supplied-value")
+                    .queryParam("status", "200").queryParam("reply", "success"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.jsonrpc").value("2.0"))
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.error.code").value(-32004));
+            assertThat(CORE_REQUESTS).isEmpty();
+            verifyNoInteractions(tokenStats);
+        } finally {
+            properties.setMcpGatewaySecret(configuredSecret);
+        }
     }
 
     @Test
@@ -468,6 +494,7 @@ class McpGatewayTest {
         private final String sessionId;
         private final String authorization;
         private final String cookie;
+        private final List<String> gatewayTokens;
 
         CoreRequest(HttpExchange exchange) throws IOException {
             body = StreamUtils.copyToByteArray(exchange.getRequestBody());
@@ -477,6 +504,7 @@ class McpGatewayTest {
             sessionId = exchange.getRequestHeaders().getFirst("Mcp-Session-Id");
             authorization = exchange.getRequestHeaders().getFirst("Authorization");
             cookie = exchange.getRequestHeaders().getFirst("Cookie");
+            gatewayTokens = exchange.getRequestHeaders().get(GATEWAY_TOKEN_HEADER);
         }
     }
 
@@ -520,6 +548,7 @@ class McpGatewayTest {
             properties.setTokenUsageCheck(PATH);
             properties.setMcpMaxRequestBytes(MAX_REQUEST_BYTES);
             properties.setMcpReadTimeoutMs(600);
+            properties.setMcpGatewaySecret(TEST_GATEWAY_SECRET);
             properties.setDbReadOnly(false);
             properties.getRateLimit().setCapacity(2);
             properties.getRateLimit().setRefillPeriod(Duration.ofHours(1));

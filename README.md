@@ -120,6 +120,15 @@ For webpack frontend development, frontend-only runtime flags are initialized in
 `/src/main/webapp/app/devServerConfig.ts`.
 If a frontend change depends on `window.serverConfig` in local webpack dev, update that file instead of editing `index.html`.
 
+### Deploying the MCP gateway
+
+Use a Kubernetes Secret to supply the same value of at least 32 characters to
+the gateway's `application.mcp-gateway-secret` property (via
+`APPLICATION_MCPGATEWAYSECRET`) and the core's `mcp.gateway_secret` setting.
+The gateway authenticates upstream MCP requests with `X-OncoKB-Gateway-Token`.
+A missing or blank gateway secret returns HTTP 503 for MCP requests. Core
+enforcement is delivered separately in the OncoKB core repository.
+
 ### Usage metrics schema
 
 This repo also contains a separate Liquibase changelog tree for usage-metrics rollups:
