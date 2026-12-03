@@ -30,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -100,6 +101,9 @@ class McpGatewayTest {
 
     @Autowired
     private ApplicationProperties properties;
+
+    @Autowired
+    private ApiProxy apiProxy;
 
     @MockBean
     private TokenProvider tokenProvider;
@@ -367,15 +371,24 @@ class McpGatewayTest {
         assertThat(CORE_REQUESTS).hasSize(3);
     }
 
-    @Test
-    void recordsOneUnitPerToolUsingExistingResourceFormat() throws Exception {
-        UUID token = token(AuthoritiesConstants.API);
-        for (String tool : new String[] {"annotate_mutation", "get_levels"}) {
-            mvc.perform(request(token, toolCall("1", tool)).queryParam("status", "200").queryParam("reply", "success"))
-                .andExpect(status().isOk()).andExpect(content().bytes(SUCCESS));
-            verify(tokenStats).saveTokenStats(eq(token), eq("127.0.0.1"), eq("POST " + PATH + "#" + tool), eq(1), any());
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/utils,/api/v1/annotate", "", "/api/v1/utils,/api/v1/annotate," + PATH})
+    void recordsOneUnitPerToolRegardlessOfRestUsagePrefixes(String usagePrefixes) throws Exception {
+        String originalUsagePrefixes = properties.getTokenUsageCheck();
+        try {
+            properties.setTokenUsageCheck(usagePrefixes);
+            ReflectionTestUtils.invokeMethod(apiProxy, "initTokenUsageCheckWhitelist");
+            UUID token = token(AuthoritiesConstants.API);
+            for (String tool : new String[] {"annotate_mutation", "get_levels"}) {
+                mvc.perform(request(token, toolCall("1", tool)).queryParam("status", "200").queryParam("reply", "success"))
+                    .andExpect(status().isOk()).andExpect(content().bytes(SUCCESS));
+                verify(tokenStats).saveTokenStats(eq(token), eq("127.0.0.1"), eq("POST " + PATH + "#" + tool), eq(1), any());
+            }
+            verifyNoMoreInteractions(tokenStats);
+        } finally {
+            properties.setTokenUsageCheck(originalUsagePrefixes);
+            ReflectionTestUtils.invokeMethod(apiProxy, "initTokenUsageCheckWhitelist");
         }
-        verifyNoMoreInteractions(tokenStats);
     }
 
     @ParameterizedTest

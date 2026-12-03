@@ -127,7 +127,7 @@ public class ApiProxy {
             return mcpError(HttpStatus.BAD_GATEWAY, message.id, -32000, "OncoKB core request failed");
         }
 
-        if (message.toolName != null && tokenUsageCheckList.contains(MCP_PATH)
+        if (message.toolName != null
             && HttpStatus.Series.resolve(response.getStatusCodeValue()) == HttpStatus.Series.SUCCESSFUL
             && isSuccessfulMcpReply(response.getBody())) {
             String resource = tokenResource(request) + "#" + message.toolName;

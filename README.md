@@ -128,6 +128,8 @@ the gateway's `application.mcp-gateway-secret` property (via
 The gateway authenticates upstream MCP requests with `X-OncoKB-Gateway-Token`.
 A missing or blank gateway secret returns HTTP 503 for MCP requests. Core
 enforcement is delivered separately in the OncoKB core repository.
+Usage for eligible successful MCP tool calls is always recorded when the gateway
+is enabled, regardless of `token-usage-check`.
 
 ### Usage metrics schema
 
