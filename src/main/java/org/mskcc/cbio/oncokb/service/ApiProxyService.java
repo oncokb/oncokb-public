@@ -30,6 +30,8 @@ import java.util.List;
 public class ApiProxyService {
     private final Logger log = LoggerFactory.getLogger(ApiProxyService.class);
 
+    private static final String MCP_GATEWAY_TOKEN_HEADER = "X-OncoKB-Gateway-Token";
+
     private static final String[] MCP_REQUEST_HEADERS = {
         HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, "MCP-Protocol-Version", "Mcp-Session-Id"
     };
@@ -83,11 +85,18 @@ public class ApiProxyService {
         return client;
     }
 
-    public ResponseEntity<byte[]> exchangeMcpRequest(byte[] body, HttpServletRequest request) throws URISyntaxException {
+    public ResponseEntity<byte[]> exchangeMcpRequest(byte[] body, HttpServletRequest request)
+        throws URISyntaxException, MissingMcpGatewaySecretException {
+        String secret = applicationProperties.getMcpGatewaySecret();
+        if (StringUtils.isBlank(secret)) {
+            log.error("MCP proxy is unavailable because application.mcp-gateway-secret is missing or blank");
+            throw new MissingMcpGatewaySecretException();
+        }
         return mcpClient.execute(prepareURI(request), HttpMethod.POST, upstream -> {
             for (String header : MCP_REQUEST_HEADERS) {
                 Collections.list(request.getHeaders(header)).forEach(value -> upstream.getHeaders().add(header, value));
             }
+            upstream.getHeaders().set(MCP_GATEWAY_TOKEN_HEADER, secret);
             if (body != null) {
                 StreamUtils.copy(body, upstream.getBody());
             }
@@ -103,6 +112,11 @@ public class ApiProxyService {
             byte[] responseBody = StreamUtils.copyToByteArray(upstream.getBody());
             return response.body(responseBody.length == 0 ? null : responseBody);
         });
+    }
+
+    public static class MissingMcpGatewaySecretException extends Exception {
+        private MissingMcpGatewaySecretException() {
+        }
     }
 
     public URI prepareURI(HttpServletRequest request) throws URISyntaxException {

@@ -118,6 +118,8 @@ public class ApiProxy {
         ResponseEntity<byte[]> response;
         try {
             response = apiProxyService.exchangeMcpRequest(body, request);
+        } catch (ApiProxyService.MissingMcpGatewaySecretException e) {
+            return mcpError(HttpStatus.SERVICE_UNAVAILABLE, message.id, -32004, "MCP gateway is unavailable");
         } catch (RestClientException e) {
             if (e.contains(SocketTimeoutException.class) && !e.contains(ConnectTimeoutException.class)) {
                 return mcpError(HttpStatus.GATEWAY_TIMEOUT, message.id, -32001, "OncoKB core response timed out");
@@ -125,7 +127,7 @@ public class ApiProxy {
             return mcpError(HttpStatus.BAD_GATEWAY, message.id, -32000, "OncoKB core request failed");
         }
 
-        if (message.toolName != null && tokenUsageCheckList.contains(MCP_PATH)
+        if (message.toolName != null
             && HttpStatus.Series.resolve(response.getStatusCodeValue()) == HttpStatus.Series.SUCCESSFUL
             && isSuccessfulMcpReply(response.getBody())) {
             String resource = tokenResource(request) + "#" + message.toolName;
