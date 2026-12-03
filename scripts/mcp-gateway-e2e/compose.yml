@@ -1,0 +1,37 @@
+name: oncokb-mcp-gw
+services:
+  core-db:
+    image: mysql:8.0.36
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: oncokb_v7_1_demo
+    ports:
+      - "127.0.0.1:${CORE_DB_PORT:-43306}:3306"
+    volumes:
+      - "${CORE_SOURCE:?Set CORE_SOURCE}/api_test/mysql_dumps/oncokb_v7_1_demo.sql.gz:/docker-entrypoint-initdb.d/demo.sql.gz:ro"
+      - core-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-uroot", "-proot", "oncokb_v7_1_demo", "-e", "SELECT 1 FROM gene LIMIT 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+  gateway-db:
+    image: mysql:8.0.36
+    command: --default-authentication-plugin=mysql_native_password --lower-case-table-names=1
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: oncokb_public
+    ports:
+      - "127.0.0.1:${GATEWAY_DB_PORT:-43307}:3306"
+    volumes:
+      - gateway-data:/var/lib/mysql
+      - "./gateway-db-init.sql:/docker-entrypoint-initdb.d/metrics.sql:ro"
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-uroot", "-proot", "oncokb_public", "-e", "SELECT 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+volumes:
+  core-data:
+  gateway-data:
