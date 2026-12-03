@@ -26,6 +26,7 @@ import {
   getDrugNameFromTreatment,
   getPageTitle,
   getTreatmentNameByPriority,
+  filterByKeyword,
   isFdaLevel,
   levelOfEvidence2Level,
   OncoKBLevelIcon,
@@ -820,6 +821,8 @@ export default class ActionableGenesPage extends React.Component<
         filterType: FilterTypes.STRING,
         getColumnFilterValue: (treatment: TreatmentRow) =>
           treatment.germline ? 'Germline' : 'Somatic',
+        onFilter: (treatment: TreatmentRow, keyword) =>
+          filterByKeyword(treatment.germline ? 'Germline' : 'Somatic', keyword),
         sortMethod(a: boolean, b: boolean) {
           return a === b ? 0 : a ? 1 : -1;
         },
@@ -836,6 +839,8 @@ export default class ActionableGenesPage extends React.Component<
         minWidth: 110,
         filterType: FilterTypes.STRING,
         getColumnFilterValue: (treatment: TreatmentRow) => treatment.hugoSymbol,
+        onFilter: (treatment: TreatmentRow, keyword) =>
+          filterByKeyword(treatment.hugoSymbol, keyword),
         style: { whiteSpace: 'normal' },
         Cell: (props: { original: Treatment }) => {
           const hashQueries: GenePageHashQueries = {};
@@ -863,6 +868,8 @@ export default class ActionableGenesPage extends React.Component<
         filterType: FilterTypes.STRING,
         getColumnFilterValue: (treatment: TreatmentRow) =>
           treatment.alterations.map(alteration => alteration.name),
+        onFilter: (treatment: TreatmentRow, keyword) =>
+          filterByKeyword(treatment.alterationsName, keyword),
         minWidth: 200,
         style: { whiteSpace: 'normal' },
         defaultSortDesc: false,
@@ -900,6 +907,8 @@ export default class ActionableGenesPage extends React.Component<
           treatment.excludedCancerTypes.map(cancerType =>
             getCancerTypeNameFromOncoTreeType(cancerType)
           ),
+        onFilter: (treatment: TreatmentRow, keyword) =>
+          filterByKeyword(treatment.cancerTypesName, keyword),
       },
     ];
     if (this.drugRelatedLevelSelected) {
@@ -909,6 +918,8 @@ export default class ActionableGenesPage extends React.Component<
         filterType: FilterTypes.STRING,
         getColumnFilterValue: (treatment: TreatmentRow) =>
           treatment.uniqueDrugs,
+        onFilter: (treatment: TreatmentRow, keyword) =>
+          filterByKeyword(treatment.drugs, keyword),
         style: { whiteSpace: 'normal' },
         Cell(props: { original: Treatment }) {
           return <span>{props.original.drugs}</span>;
@@ -925,7 +936,6 @@ export default class ActionableGenesPage extends React.Component<
       : this.evidencesByLevel.isPending ||
         this.germlineEvidencesByLevel.isPending;
     const tableProps = {
-      disableSearch: true,
       data: this.allTreatments,
       columnFilters: this.tableColumnFilters,
       onColumnFiltersChange: this.updateColumnFilters,
