@@ -22,11 +22,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # TODO: Switch to oncokb/oncokb once oncokb/oncokb#4283 merges.
+      # Core under test: oncokb/oncokb#4288 head (gateway shared secret).
+      # TODO: Switch to oncokb/oncokb once oncokb/oncokb#4283 and its stack merge.
       - uses: actions/checkout@v4
         with:
           repository: ForisKuang/oncokb
-          ref: 3ea5d8fa61faa326a8d9485c83bebde3f343e1ff
+          ref: 0769c55d820214c0149c34b11c0faa38f01e416b
           path: core-source
           persist-credentials: false
       - uses: actions/setup-java@v4

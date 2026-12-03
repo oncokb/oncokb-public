@@ -35,6 +35,10 @@ REQUEST_ID = "gateway-e2e"
 BARRIER_USER = 9103
 # Matches the positive-write window. A missing barrier write fails after it.
 USAGE_TIMEOUT = 10
+GATEWAY_TOKEN = "X-OncoKB-Gateway-Token"
+# Random per run; run.sh gives the same value to core and the gateway.
+SECRET = os.environ["MCP_GATEWAY_SECRET"]
+FORGED = "forged-" + "0" * 40
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -54,17 +58,18 @@ def upstream():
                 time.sleep(10)
                 return
             if mode == "probe=headers":
-                reply = json.dumps(
-                    {
-                        key: self.headers.get(key)
-                        for key in (
-                            *HEADERS,
-                            "Content-Type",
-                            "Mcp-Session-Id",
-                            "Authorization",
-                        )
-                    }
-                ).encode()
+                echoed = {
+                    key: self.headers.get(key)
+                    for key in (
+                        *HEADERS,
+                        "Content-Type",
+                        "Mcp-Session-Id",
+                        "Authorization",
+                    )
+                }
+                # Every value, so a forwarded client copy beside the gateway's shows up.
+                echoed[GATEWAY_TOKEN] = self.headers.get_all(GATEWAY_TOKEN)
+                reply = json.dumps(echoed).encode()
                 self.send_response(202)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Mcp-Session-Id", "fake-session")
@@ -72,12 +77,14 @@ def upstream():
                 self.end_headers()
                 self.wfile.write(reply)
                 return
-            request_headers = {
-                k: v
-                for k, v in self.headers.items()
-                if k.lower()
-                in {h.lower() for h in (*HEADERS, "Content-Type", "Mcp-Session-Id")}
+            # A list keeps repeated headers, so core sees exactly what the gateway sent.
+            forwarded = {
+                h.lower()
+                for h in (*HEADERS, "Content-Type", "Mcp-Session-Id", GATEWAY_TOKEN)
             }
+            request_headers = [
+                (k, v) for k, v in self.headers.items() if k.lower() in forwarded
+            ]
             response = httpx.post(
                 CORE + self.path, content=body, headers=request_headers, timeout=30
             )
@@ -302,7 +309,66 @@ def test_headers_cross_gateway():
         "Content-Type": "application/json",
         "Mcp-Session-Id": "probe",
         "Authorization": None,
+        GATEWAY_TOKEN: [SECRET],
     }
+    assert_no_usage(before)
+
+
+def test_client_gateway_token_is_replaced():
+    before = usage()
+    response = rpc(
+        "tools/call", CALL, query="?probe=headers", headers={GATEWAY_TOKEN: FORGED}
+    )
+    assert response.status_code == 202
+    assert response.json()[GATEWAY_TOKEN] == [SECRET]
+    assert_no_usage(before)
+
+
+def test_client_gateway_token_cannot_override_secret():
+    before = usage()
+    body = rpc_body(rpc("tools/call", CALL, headers={GATEWAY_TOKEN: FORGED}))
+    assert body["result"]["isError"] is False
+    assert body["result"]["structuredContent"]["variantExist"] is True
+    assert_one_use(before, 9101)
+
+
+def core_rpc(headers):
+    body = {"jsonrpc": "2.0", "id": REQUEST_ID, "method": "tools/call", "params": CALL}
+    return httpx.post(
+        CORE + PATH,
+        headers=[*HEADERS.items(), ("Content-Type", "application/json"), *headers],
+        content=json.dumps(body),
+        timeout=30,
+    )
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        [],
+        [(GATEWAY_TOKEN, FORGED)],
+        [(GATEWAY_TOKEN, "")],
+        [(GATEWAY_TOKEN, SECRET), (GATEWAY_TOKEN, SECRET)],
+        [(GATEWAY_TOKEN, f"{SECRET},{SECRET}")],
+        [(GATEWAY_TOKEN, SECRET[:-1])],
+    ],
+    ids=["missing", "wrong", "empty", "repeated", "comma-joined", "prefix"],
+)
+def test_core_rejects_direct_calls_without_the_secret(upstream, headers):
+    before = usage()
+    forwarded = len(upstream)
+    assert core_rpc(headers).status_code == 403
+    assert len(upstream) == forwarded
+    assert_no_usage(before)
+
+
+def test_core_accepts_the_secret():
+    # Control for the 403 cases: the same direct request with the secret succeeds.
+    before = usage()
+    response = core_rpc([(GATEWAY_TOKEN, SECRET)])
+    assert response.status_code == 200
+    assert response.json()["result"]["isError"] is False
+    # Direct core calls bypass the gateway, so nothing is metered.
     assert_no_usage(before)
 
 

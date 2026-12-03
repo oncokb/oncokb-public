@@ -6,6 +6,12 @@ cd "$here/../.."
 : "${CORE_SOURCE:?Set CORE_SOURCE to an OncoKB core git checkout}"
 CORE_SOURCE=$(cd "$CORE_SOURCE" && pwd)
 export CORE_SOURCE
+# Core under test: oncokb/oncokb#4288 (gateway shared secret). CI pins the same commit.
+CORE_REF=${CORE_REF:-0769c55d820214c0149c34b11c0faa38f01e416b}
+core_head=$(git -C "$CORE_SOURCE" rev-parse HEAD)
+if [[ "$core_head" != "$CORE_REF" ]]; then
+    echo "Warning: CORE_SOURCE HEAD is $core_head, expected $CORE_REF." >&2
+fi
 export CORE_DB_PORT=${CORE_DB_PORT:-43306} GATEWAY_DB_PORT=${GATEWAY_DB_PORT:-43307}
 export CORE_PORT=${CORE_PORT:-48080} UPSTREAM_PORT=${UPSTREAM_PORT:-48081}
 export GATEWAY_PORT=${GATEWAY_PORT:-49095}
@@ -23,6 +29,9 @@ report=${MCP_E2E_REPORT_DIR:-"$PWD/target/mcp-gateway-e2e"}
 mkdir -p "$report"
 report=$(cd "$report" && pwd)
 scratch=$(mktemp -d)
+# Test-only gateway->core secret: fresh per run, 64 hex characters, never written to disk.
+MCP_GATEWAY_SECRET=$(openssl rand -hex 32)
+export MCP_GATEWAY_SECRET
 core_pid=
 gateway_pid=
 stack_started=
@@ -76,8 +85,16 @@ if [[ -z ${CORE_WAR:-} || -z ${CORE_RUNNER_JAR:-} ]]; then
     CORE_RUNNER_JAR="$scratch/core/web/target/dependency/webapp-runner.jar"
 fi
 if [[ -z ${GATEWAY_JAR:-} ]]; then
+    # Select only the jar this build wrote, never a stale one left in target/.
+    touch "$scratch/gateway-build-start"
+    sleep 1
     ./mvnw -B -ntp -Pdev -DskipTests package >"$report/gateway-build.log" 2>&1
-    jars=(target/*.jar)
+    jars=()
+    while IFS= read -r jar; do jars+=("$jar"); done < <(find target -maxdepth 1 -name '*.jar' -newer "$scratch/gateway-build-start")
+    if (( ${#jars[@]} != 1 )); then
+        echo "Expected one freshly built gateway jar in target/, found ${#jars[@]}: ${jars[*]:-none}" >&2
+        exit 1
+    fi
     GATEWAY_JAR=${jars[0]}
 fi
 for artifact in "$CORE_WAR" "$CORE_RUNNER_JAR" "$GATEWAY_JAR"; do
@@ -89,7 +106,7 @@ fi
 javac -proc:none -cp "$CORE_RUNNER_JAR" -d "$scratch" "$here/CoreTomcat.java"
 stack_started=1
 "${compose[@]}" up -d --wait --wait-timeout 180
-java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enabled=true -Dredis.enable=false \
+java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enabled=true "-Dmcp.gateway_secret=$MCP_GATEWAY_SECRET" -Dredis.enable=false \
     -Djdbc.driverClassName=com.mysql.jdbc.Driver \
     "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true" \
     -Djdbc.username=root -Djdbc.password=root \
@@ -98,12 +115,15 @@ core_pid=$!
 wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
 
 # One usage writer thread commits writes in request order. The test's usage barrier relies on it.
-java -Xmx768m -jar "$GATEWAY_JAR" \
+# The usage list is production-like and leaves out MCP: MCP tool calls are metered regardless.
+# The raised rate limit keeps fast runs clear of 429; no case exercises the limiter.
+APPLICATION_MCPGATEWAYSECRET=$MCP_GATEWAY_SECRET java -Xmx768m -jar "$GATEWAY_JAR" \
     --spring.profiles.active=dev --spring.devtools.restart.enabled=false \
     --server.address=127.0.0.1 "--server.port=$GATEWAY_PORT" \
     "--spring.datasource.url=jdbc:mysql://127.0.0.1:$GATEWAY_DB_PORT/oncokb_public?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
     --spring.jpa.show-sql=false "--application.api-proxy-url=http://127.0.0.1:$UPSTREAM_PORT" \
-    --application.token-usage-check=/api/v1/mcp --application.mcp-read-timeout-ms=5000 \
+    --application.token-usage-check=/api/v1/utils,/api/v1/annotate --application.mcp-read-timeout-ms=5000 \
+    --application.rate-limit.capacity=1000 \
     --application.token-stats.executor.core-pool-size=1 --application.token-stats.executor.max-pool-size=1 >"$report/gateway.log" 2>&1 &
 gateway_pid=$!
 wait_for "$gateway_pid" "http://127.0.0.1:$GATEWAY_PORT/api/v1/mcp" '^401$'
