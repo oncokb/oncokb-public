@@ -39,6 +39,9 @@
     <logger name="io.undertow" level="WARN"/>
     <logger name="io.undertow.websockets.jsr" level="ERROR"/>
     <logger name="org.apache" level="WARN"/>
+    <!-- HTTP wire and header dumps can expose the MCP gateway credential. -->
+    <logger name="org.apache.http.headers" level="OFF"/>
+    <logger name="org.apache.http.wire" level="OFF"/>
     <logger name="org.apache.catalina.startup.DigesterFactory" level="OFF"/>
     <logger name="org.bson" level="WARN"/>
     <logger name="org.hibernate.validator" level="WARN"/>
