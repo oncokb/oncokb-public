@@ -8,6 +8,12 @@ import * as ReactDOM from 'react-dom';
 import App from './App';
 
 import 'font-awesome/css/font-awesome.css';
+import '@fontsource/ibm-plex-sans/300.css';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/400-italic.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/700.css';
+import '@fontsource/ibm-plex-sans/700-italic.css';
 import './index.scss';
 import 'react-table/react-table.css';
 import 'oncokb-styles/dist/oncokb.css';

@@ -590,7 +590,7 @@ export default class AnnotationPage extends React.Component<
                           return {
                             ...base,
                             fontSize: '1rem',
-                            fontFamily: '"Gotham Book", serif',
+                            fontFamily: '"IBM Plex Sans", sans-serif',
                           };
                         },
                       }}

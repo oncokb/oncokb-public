@@ -1,4 +1,4 @@
-@import '~@mskcc/core/utils/font-utilities';
+@import 'font-utilities';
 @import 'variables';
 html {
   font-size: $oncokb-font-font-size;
@@ -18,7 +18,7 @@ h1,
 h2,
 .h1,
 .h2 {
-  @include font-gotham('bold');
+  @include font-plex('bold');
 }
 
 h3,
@@ -29,15 +29,15 @@ h6,
 .h4,
 .h5,
 .h6 {
-  @include font-gotham('medium');
+  @include font-plex('medium');
 }
 
 b {
-  @include font-gotham('medium');
+  @include font-plex('medium');
 }
 
 strong {
-  @include font-gotham('bold');
+  @include font-plex('bold');
 }
 
 .Main {
@@ -51,7 +51,7 @@ strong {
 
 .nav-tabs > a,
 .RRT__tab {
-  font-family: 'Gotham Medium';
+  @include font-plex('medium');
 }
 
 .user-messager-container-button {

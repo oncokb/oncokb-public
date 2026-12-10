@@ -1,3 +1,5 @@
+@import '../../font-utilities';
+
 .header {
-  font-family: 'Gotham', 'Gotham Medium';
+  @include font-plex('medium');
 }

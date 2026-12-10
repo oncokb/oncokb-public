@@ -1,11 +1,12 @@
 @import '~oncokb-styles/scss/vars';
+@import 'font-utilities';
 
 $oncokb-font-font-size: 1rem;
 $oncokb-blue: #0968c3;
 /* Overwrite the bootstrap defaults */
-$font-family-sans-serif: 'Gotham Book', serif;
+$font-family-sans-serif: $font-family-ibm-plex-sans;
 
-$font-family-sans-serif-bold: 'Gotham Bold', serif;
+$font-family-sans-serif-bold: $font-family-ibm-plex-sans; // pair with font-weight: 700
 // color overwrite
 $blue: $oncokb-blue;
 $grey: #808080; // grey

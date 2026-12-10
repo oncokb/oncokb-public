@@ -1,7 +1,9 @@
+@import '../../font-utilities';
+
 .cancerTypeSimpleTableHead {
   th {
     border-bottom: 0 !important;
-    font-family: 'Gotham Medium';
+    @include font-plex('medium');
     font-weight: normal;
   }
 }

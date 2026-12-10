@@ -1,0 +1,16 @@
+// IBM Plex Sans font utility. The @font-face rules come from @fontsource/ibm-plex-sans,
+// imported in index.tsx. Plex has no 800 weight, so 'black' falls back to bold (700).
+$font-family-ibm-plex-sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+
+$font-plex-weights: (
+  'light': 300,
+  'book': 400,
+  'medium': 500,
+  'bold': 700,
+  'black': 700,
+);
+
+@mixin font-plex($variant: 'book') {
+  font-family: $font-family-ibm-plex-sans;
+  font-weight: map-get($font-plex-weights, $variant);
+}

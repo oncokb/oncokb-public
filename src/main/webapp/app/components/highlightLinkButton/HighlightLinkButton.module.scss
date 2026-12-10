@@ -1,8 +1,10 @@
+@import '../../font-utilities';
+
 :global(.btn).highlight {
   padding-top: 1.5px;
   font-size: 2.5rem;
   line-height: 2.5rem;
-  font-family: 'Gotham Bold';
+  @include font-plex('bold');
   min-height: 3rem;
   color: $oncokb-dark-blue;
   border-radius: 0;

@@ -1,8 +1,10 @@
+@import '../../font-utilities';
+
 .simpleTable {
   margin-bottom: 0 !important;
 
   th {
-    font-family: 'Gotham Medium';
+    @include font-plex('medium');
     border-top: 0 !important;
   }
 
