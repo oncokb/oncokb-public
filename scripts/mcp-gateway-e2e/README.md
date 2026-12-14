@@ -34,7 +34,11 @@ The default ports are `CORE_DB_PORT=43306`, `GATEWAY_DB_PORT=43307`, `CORE_PORT=
 
 Each run generates a fresh random 64-character gateway secret with `openssl rand -hex 32`. Core receives it as `mcp.gateway_secret` and the gateway as `APPLICATION_MCPGATEWAYSECRET`; it is never written to disk. The gateway runs with the production-like usage list `/api/v1/utils,/api/v1/annotate`, which leaves out MCP, and a rate-limit capacity of 1000 so fast runs never see 429. When it builds the gateway, the launcher uses only the jar that build wrote and fails if it cannot tell which one that is.
 
-Set `MCP_E2E_STARTUP_TIMEOUT` to override the 900-second readiness deadline for each JVM. Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
+Set `MCP_E2E_DB_TIMEOUT` to override the 900-second deadline for both MySQL containers to pass their healthchecks; the launcher prints a progress line every 30 seconds while it waits. The healthchecks have a 15-minute `start_period`, so a slow first import is not marked unhealthy early. Set `MCP_E2E_STARTUP_TIMEOUT` to override the 900-second readiness deadline for each JVM. Reports and service logs go to `target/mcp-gateway-e2e` or `MCP_E2E_REPORT_DIR`. CI runs with a pinned public core ref and retains the reports for seven days.
+
+### Slow database startup
+
+Core's database imports the demo dump on first start. With enough memory this takes about a minute, but on a host that is swapping it can take 5 to 10 minutes; one 16 GB Mac with an 8 GB Docker VM took about 6 minutes for the gateway database and 8 for core's. If the databases miss `MCP_E2E_DB_TIMEOUT`, the launcher prints each container's health status and its last 20 log lines, then tears down. Slow initialization usually means Docker is short on memory: close other applications, raise Docker's memory limit, or raise `MCP_E2E_DB_TIMEOUT`.
 
 ## Keep the stack running
 

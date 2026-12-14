@@ -124,6 +124,8 @@ for tool in $tools; do
 done
 docker info >/dev/null 2>&1 || fail "Docker is not running. Start Docker (Docker Desktop on macOS) and retry."
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 (docker compose) is required."
+db_timeout=${MCP_E2E_DB_TIMEOUT:-900}
+[[ "$db_timeout" =~ ^[1-9][0-9]*$ ]] || fail "MCP_E2E_DB_TIMEOUT must be a positive number of seconds; got '$db_timeout'."
 
 if [[ -f "$state_file" ]]; then
     if owned_pid "$(state core_pid)" CoreTomcat || owned_pid "$(state gateway_pid)" "$(state gateway_marker)"; then
@@ -154,10 +156,15 @@ stack_started=
 remove_image=
 kept=
 startup_timeout=${MCP_E2E_STARTUP_TIMEOUT:-900}
+progress_pid=
 
 cleanup() {
     status=$?
     trap - EXIT
+    if [[ -n "$progress_pid" ]]; then
+        kill "$progress_pid" 2>/dev/null || true
+        wait "$progress_pid" 2>/dev/null || true
+    fi
     if [[ -n "$kept" ]]; then
         exit "$status"
     fi
@@ -197,6 +204,46 @@ wait_for() {
     done
     echo "Readiness probe failed for $url. See $report for logs." >&2
     return 1
+}
+
+# One line per database container: service name and health status.
+db_status() {
+    local id
+    for id in $("${compose[@]}" ps -aq core-db gateway-db 2>/dev/null); do
+        docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}: {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null
+    done
+}
+
+# Starts both databases and waits up to MCP_E2E_DB_TIMEOUT seconds for their healthchecks.
+start_databases() {
+    local started=$SECONDS
+    echo "Starting MySQL for core and the gateway; the demo dump import can take several minutes (timeout ${db_timeout}s)."
+    (
+        while sleep 30; do
+            echo "Still waiting for databases ($((SECONDS - started))s): $(db_status | paste -sd ',' - | sed 's/,/, /g')"
+        done
+    ) &
+    progress_pid=$!
+    local status=0
+    "${compose[@]}" up -d --wait --wait-timeout "$db_timeout" || status=$?
+    kill "$progress_pid" 2>/dev/null || true
+    wait "$progress_pid" 2>/dev/null || true
+    progress_pid=
+    if (( status == 0 )); then
+        echo "Databases healthy after $((SECONDS - started))s."
+        return
+    fi
+    {
+        echo "Databases did not become healthy within ${db_timeout}s (MCP_E2E_DB_TIMEOUT)."
+        local service
+        for service in core-db gateway-db; do
+            echo "--- $service: $(db_status | rg "^$service: " | sed "s/^$service: //" || true)"
+            "${compose[@]}" logs --no-color --tail 20 "$service" 2>&1 || true
+        done
+        echo "Slow MySQL initialization usually means Docker is short on memory or the host is swapping."
+        echo "Close other applications or raise Docker's memory limit, or set MCP_E2E_DB_TIMEOUT higher, and retry."
+    } >&2
+    return "$status"
 }
 
 # Starts the gateway. "test" proxies through the pytest relay on UPSTREAM_PORT with the
@@ -260,7 +307,7 @@ if ! docker image inspect mysql:8.0.36 >/dev/null 2>&1; then
 fi
 javac -proc:none -cp "$CORE_RUNNER_JAR" -d "$scratch" "$here/CoreTomcat.java"
 stack_started=1
-"${compose[@]}" up -d --wait --wait-timeout 180
+start_databases
 java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enabled=true "-Dmcp.gateway_secret=$MCP_GATEWAY_SECRET" -Dredis.enable=false \
     -Djdbc.driverClassName=com.mysql.jdbc.Driver \
     "-Djdbc.url=jdbc:mysql://127.0.0.1:$CORE_DB_PORT/oncokb_v7_1_demo?useUnicode=yes&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true" \
