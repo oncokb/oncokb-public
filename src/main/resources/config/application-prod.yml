@@ -135,6 +135,7 @@ application:
   profile: prod
   base-url: 'https://www.oncokb.org'
   api-proxy-url: 'http://oncokb-core:8888'
+  mcp-gateway-secret: '${APPLICATION_MCPGATEWAYSECRET:}'
   sitemap-enabled: true
   redis:
     enabled: true
