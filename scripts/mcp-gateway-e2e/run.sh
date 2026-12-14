@@ -165,10 +165,7 @@ progress_pid=
 cleanup() {
     status=$?
     trap - EXIT
-    if [[ -n "$progress_pid" ]]; then
-        kill "$progress_pid" 2>/dev/null || true
-        wait "$progress_pid" 2>/dev/null || true
-    fi
+    stop_progress
     if [[ -n "$kept" ]]; then
         exit "$status"
     fi
@@ -210,6 +207,24 @@ wait_for() {
     return 1
 }
 
+# Kills pid and its descendants. The progress loop can be blocked in a docker call when Docker
+# is overloaded; killing only the loop would leave wait stuck behind that call.
+kill_tree() {
+    local child
+    for child in $(pgrep -P "$1" 2>/dev/null); do
+        kill_tree "$child"
+    done
+    kill -9 "$1" 2>/dev/null || true
+}
+
+stop_progress() {
+    if [[ -n "$progress_pid" ]]; then
+        kill_tree "$progress_pid"
+        wait "$progress_pid" 2>/dev/null || true
+        progress_pid=
+    fi
+}
+
 # One line per database container: service name and health status.
 db_status() {
     local id
@@ -230,9 +245,7 @@ start_databases() {
     progress_pid=$!
     local status=0
     "${compose[@]}" up -d --wait --wait-timeout "$db_timeout" || status=$?
-    kill "$progress_pid" 2>/dev/null || true
-    wait "$progress_pid" 2>/dev/null || true
-    progress_pid=
+    stop_progress
     if (( status == 0 )); then
         echo "Databases healthy after $((SECONDS - started))s."
         return
