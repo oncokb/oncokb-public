@@ -126,6 +126,10 @@ docker info >/dev/null 2>&1 || fail "Docker is not running. Start Docker (Docker
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 (docker compose) is required."
 db_timeout=${MCP_E2E_DB_TIMEOUT:-900}
 [[ "$db_timeout" =~ ^[1-9][0-9]*$ ]] || fail "MCP_E2E_DB_TIMEOUT must be a positive number of seconds; got '$db_timeout'."
+# Test-only gateway MCP read timeout. The suite's slow-upstream probe waits twice this long.
+export MCP_E2E_MCP_READ_TIMEOUT_MS=${MCP_E2E_MCP_READ_TIMEOUT_MS:-5000}
+[[ "$MCP_E2E_MCP_READ_TIMEOUT_MS" =~ ^[1-9][0-9]*$ ]] ||
+    fail "MCP_E2E_MCP_READ_TIMEOUT_MS must be a positive number of milliseconds; got '$MCP_E2E_MCP_READ_TIMEOUT_MS'."
 
 if [[ -f "$state_file" ]]; then
     if owned_pid "$(state core_pid)" CoreTomcat || owned_pid "$(state gateway_pid)" "$(state gateway_marker)"; then
@@ -259,7 +263,7 @@ start_gateway() {
             --server.address=127.0.0.1 "--server.port=$GATEWAY_PORT" \
             "--spring.datasource.url=jdbc:mysql://127.0.0.1:$GATEWAY_DB_PORT/oncokb_public?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
             --spring.jpa.show-sql=false "--application.api-proxy-url=http://127.0.0.1:$UPSTREAM_PORT" \
-            --application.token-usage-check=/api/v1/utils,/api/v1/annotate --application.mcp-read-timeout-ms=5000 \
+            --application.token-usage-check=/api/v1/utils,/api/v1/annotate "--application.mcp-read-timeout-ms=$MCP_E2E_MCP_READ_TIMEOUT_MS" \
             --application.rate-limit.capacity=1000 \
             --application.token-stats.executor.core-pool-size=1 --application.token-stats.executor.max-pool-size=1 \
             </dev/null >"$log" 2>&1 &
@@ -315,6 +319,14 @@ java -Xmx768m '-Dtomcat.util.scan.StandardJarScanFilter.jarsToSkip=*' -Dmcp.enab
     -cp "$scratch:$CORE_RUNNER_JAR" CoreTomcat "$scratch/tomcat" "$CORE_PORT" "$CORE_WAR" </dev/null >"$report/core.log" 2>&1 &
 core_pid=$!
 wait_for "$core_pid" "http://127.0.0.1:$CORE_PORT/api/v1/annotate/mutations/byProteinChange?hugoSymbol=BRAF&alteration=V600E" '"dataVersion"[[:space:]]*:[[:space:]]*"v7[.]1"'
+# Warm core's MCP path with one direct tool call, so a cold first call cannot outlast the gateway's
+# read timeout. Direct core calls are not metered. The secret goes through stdin, never argv.
+printf 'X-OncoKB-Gateway-Token: %s\n' "$MCP_GATEWAY_SECRET" |
+    curl -sS --max-time 300 -o /dev/null --write-out 'Core MCP warm-up: HTTP %{http_code} in %{time_total}s\n' \
+        -H @- -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2025-11-25' \
+        --data '{"jsonrpc":"2.0","id":"warm-up","method":"tools/call","params":{"name":"annotate_mutations_byProteinChange","arguments":{"hugoSymbol":"BRAF","alteration":"V600E","tumorType":"Melanoma"}}}' \
+        "http://127.0.0.1:$CORE_PORT/api/v1/mcp" || echo "Core MCP warm-up failed; continuing." >&2
 
 if [[ -n "$skip_tests" ]]; then
     start_gateway keep

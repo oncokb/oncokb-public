@@ -39,6 +39,8 @@ GATEWAY_TOKEN = "X-OncoKB-Gateway-Token"
 # Random per run; run.sh gives the same value to core and the gateway.
 SECRET = os.environ["MCP_GATEWAY_SECRET"]
 FORGED = "forged-" + "0" * 40
+# The gateway's MCP read timeout; run.sh passes the same value to the gateway.
+READ_TIMEOUT = int(os.getenv("MCP_E2E_MCP_READ_TIMEOUT_MS", "5000")) / 1000
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -55,7 +57,7 @@ def upstream():
                 return
             if mode == "fault=slow":
                 # Twice the configured gateway read timeout.
-                time.sleep(10)
+                time.sleep(2 * READ_TIMEOUT)
                 return
             if mode == "probe=headers":
                 echoed = {
@@ -180,7 +182,12 @@ def rpc(
     request_headers = {**HEADERS, **(headers or {})}
     if token:
         request_headers["Authorization"] = f"Bearer {token}"
-    return httpx.post(GATEWAY + query, headers=request_headers, json=body, timeout=30)
+    return httpx.post(
+        GATEWAY + query,
+        headers=request_headers,
+        json=body,
+        timeout=max(30, 3 * READ_TIMEOUT),
+    )
 
 
 def rpc_body(response, status=200):
