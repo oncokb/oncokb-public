@@ -69,6 +69,11 @@ public class MailService {
 
     private static final String EXPIRE_IN_DAYS = "expiresInDays";
     private static final String EMAIL_TITLE = "emailTitle";
+    private static final String BODY_BEFORE_LINK = "bodyBeforeLink";
+    private static final String BODY_AFTER_LINK = "bodyAfterLink";
+    private static final String BENCHMARKING_AGREEMENT_LINK = "benchmarkingAgreementLink";
+    private static final String UNKNOWN_SLACK_SENDER = "Through slack, unknown sender";
+    public static final String DEFAULT_BENCHMARKING_AGREEMENT_BODY_AFTER_LINK = "Sincerely,\nThe OncoKB Team";
     private final JHipsterProperties jHipsterProperties;
 
     private final ApplicationProperties applicationProperties;
@@ -275,11 +280,48 @@ public class MailService {
                 ccAddress = defaultEmailSendFrom;
             }
             sendEmail(user.getEmail(), defaultEmailSendFrom, ccAddress, subject, body, null, false, false);
-            addUserMailsRecord(user, mailType, defaultEmailSendFrom, StringUtils.isNotEmpty(sendBy) ? sendBy : "Through slack, unknown sender");
+            addUserMailsRecord(user, mailType, defaultEmailSendFrom, StringUtils.isNotEmpty(sendBy) ? sendBy : UNKNOWN_SLACK_SENDER);
             log.info("Sent email to User '{}'", user.getEmail());
         } catch (MailException | MessagingException e) {
             log.error("Email could not be sent to user '{}'", user.getEmail(), e);
         }
+    }
+
+    /**
+     * Default text shown above the agreement link, used as the initial Slack modal value and by the
+     * admin "Send Email" page.
+     */
+    public static String getDefaultBenchmarkingAgreementBodyBeforeLink(UserDTO user) {
+        return "Dear " + user.getFirstName() + " " + user.getLastName() + ",\n\n"
+            + "Please review and sign the benchmarking agreement at the link below:";
+    }
+
+    /**
+     * Sends the benchmarking agreement email composed in Slack. The admin-edited text is rendered
+     * (escaped) by the template on either side of the agreement link, which the template owns.
+     */
+    @Async
+    public void sendBenchmarkingAgreementEmail(UserDTO user, String subject, String bodyBeforeLink, String bodyAfterLink, String activationKey, String sendBy) {
+        sendBenchmarkingAgreementEmail(user, subject, bodyBeforeLink, bodyAfterLink, activationKey,
+            jHipsterProperties.getMail().getFrom(), null, StringUtils.isNotEmpty(sendBy) ? sendBy : UNKNOWN_SLACK_SENDER);
+    }
+
+    /**
+     * Sends the benchmarking agreement email with the default text, e.g. from the admin "Send Email" page.
+     */
+    @Async
+    public void sendDefaultBenchmarkingAgreementEmail(UserDTO user, String activationKey, String from, String cc, String by) {
+        String subject = messageSource.getMessage(MailType.BENCHMARKING_AGREEMENT.getTitleKey(), new Object[]{}, Locale.forLanguageTag(user.getLangKey()));
+        sendBenchmarkingAgreementEmail(user, subject, getDefaultBenchmarkingAgreementBodyBeforeLink(user),
+            DEFAULT_BENCHMARKING_AGREEMENT_BODY_AFTER_LINK, activationKey, from, cc, by);
+    }
+
+    private void sendBenchmarkingAgreementEmail(UserDTO user, String subject, String bodyBeforeLink, String bodyAfterLink, String activationKey, String from, String cc, String by) {
+        Context context = new Context();
+        context.setVariable(BODY_BEFORE_LINK, bodyBeforeLink);
+        context.setVariable(BODY_AFTER_LINK, bodyAfterLink);
+        context.setVariable(BENCHMARKING_AGREEMENT_LINK, applicationProperties.getBaseUrl() + "/account/benchmarking-agreement?key=" + activationKey);
+        sendEmailFromTemplate(user, MailType.BENCHMARKING_AGREEMENT, subject, from, cc, by, context);
     }
 
     @Async

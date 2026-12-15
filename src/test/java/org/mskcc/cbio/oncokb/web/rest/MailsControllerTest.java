@@ -7,7 +7,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mskcc.cbio.oncokb.config.application.ApplicationProperties;
+import org.mskcc.cbio.oncokb.domain.User;
 import org.mskcc.cbio.oncokb.domain.enumeration.BulkEmailAudience;
+import org.mskcc.cbio.oncokb.domain.enumeration.MailType;
 import org.mskcc.cbio.oncokb.service.CompanyService;
 import org.mskcc.cbio.oncokb.service.MailService;
 import org.mskcc.cbio.oncokb.service.UserMailsService;
@@ -28,9 +30,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -194,6 +199,65 @@ class MailsControllerTest {
     @Test
     void sendBulkUserMails_shouldHandleScientificNewsAudience() throws Exception {
         shouldHandleNonCustomAudience(BulkEmailAudience.SCIENTIFIC_NEWS);
+    }
+
+    @Test
+    void sendUserMails_shouldInitiateAgreementAndSendDefaultEmail_whenBenchmarkingAgreement() throws Exception {
+        UserDTO userDTO = mockUserLookup("john@example.com");
+        when(userService.initiateBenchmarkingAgreement("john")).thenReturn(Optional.of("abc123"));
+
+        restMockMvc.perform(post("/api/mails/users")
+                .param("from", "from@example.com")
+                .param("to", "john@example.com")
+                .param("cc", "cc@example.com")
+                .param("by", "admin")
+                .param("mailType", MailType.BENCHMARKING_AGREEMENT.name()))
+            .andExpect(status().isOk());
+
+        verify(mailService).sendDefaultBenchmarkingAgreementEmail(userDTO, "abc123", "from@example.com", "cc@example.com", "admin");
+        verify(mailService, never()).sendEmailWithLicenseContext(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void sendUserMails_shouldReturnBadRequest_whenBenchmarkingAgreementCannotBeInitiated() throws Exception {
+        mockUserLookup("john@example.com");
+        when(userService.initiateBenchmarkingAgreement("john")).thenReturn(Optional.empty());
+
+        restMockMvc.perform(post("/api/mails/users")
+                .param("from", "from@example.com")
+                .param("to", "john@example.com")
+                .param("by", "admin")
+                .param("mailType", MailType.BENCHMARKING_AGREEMENT.name()))
+            .andExpect(status().isBadRequest());
+
+        verify(mailService, never()).sendDefaultBenchmarkingAgreementEmail(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void sendUserMails_shouldUseTemplateWithLicenseContext_forOtherMailTypes() throws Exception {
+        UserDTO userDTO = mockUserLookup("john@example.com");
+
+        restMockMvc.perform(post("/api/mails/users")
+                .param("from", "from@example.com")
+                .param("to", "john@example.com")
+                .param("by", "admin")
+                .param("mailType", MailType.APPROVAL.name()))
+            .andExpect(status().isOk());
+
+        verify(mailService).sendEmailWithLicenseContext(userDTO, MailType.APPROVAL, "from@example.com", null, "admin");
+        verify(userService, never()).initiateBenchmarkingAgreement(anyString());
+    }
+
+    private UserDTO mockUserLookup(String email) {
+        User user = new User();
+        user.setLogin("john");
+        user.setEmail(email);
+        UserDTO userDTO = new UserDTO();
+        userDTO.setLogin("john");
+        userDTO.setEmail(email);
+        when(userService.getUserWithAuthoritiesByEmailIgnoreCase(email)).thenReturn(Optional.of(user));
+        when(userMapper.userToUserDTO(user)).thenReturn(userDTO);
+        return userDTO;
     }
 
     private void shouldHandleNonCustomAudience(BulkEmailAudience audience) throws Exception {

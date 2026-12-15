@@ -170,12 +170,12 @@ const SomaticHotspotPage = inject(
           const isInFrameIndel = hotspot.type === HOTSPOT_TYPE.IN_FRAME_INDEL;
           // An in-frame indel hotspot is titled by its residue range instead
           // of the API name (486_494insdel).
+          const indelRange =
+            hotspot.proteinStart === hotspot.proteinEnd
+              ? `${hotspot.proteinStart}`
+              : `${hotspot.proteinStart}_${hotspot.proteinEnd}`;
           const hotspotName = isInFrameIndel
-            ? `${
-                hotspot.proteinStart === hotspot.proteinEnd
-                  ? hotspot.proteinStart
-                  : `${hotspot.proteinStart}_${hotspot.proteinEnd}`
-              } In-frame Indels`
+            ? `${indelRange} In-frame Indels`
             : hotspot.name;
           return (
             <StickyMiniNavBarContextProvider>
@@ -265,7 +265,7 @@ const SomaticHotspotPage = inject(
                     <Col md={11}>
                       <MiniNavBarHeader id="annotated">
                         {isInFrameIndel
-                          ? `Annotated ${gene.hugoSymbol} ${hotspotName}`
+                          ? `Annotated In-frame Indels Overlapping with ${gene.hugoSymbol} ${indelRange}`
                           : `Annotated ${gene.hugoSymbol} ${hotspotName} Alterations`}
                       </MiniNavBarHeader>
                       <HotspotVariantsTable hotspot={hotspot} />

@@ -115,6 +115,18 @@ export type FdaImplication = {
   cancerTypeView: JSX.Element;
 };
 
+// The mutation mapper asks Genome Nexus for each gene's canonical transcript
+// using the 'mskcc' override source. For CDKN2A that source returns p14ARF
+// (ENST00000579755), but the prevalence data is in p16INK4a coordinates. The
+// 'oncokb' source returns OncoKB's CDKN2A transcript, p16INK4a (ENST00000304494).
+const GENES_USING_ONCOKB_TRANSCRIPT = ['CDKN2A'];
+
+export function getIsoformOverrideSource(hugoSymbol: string) {
+  return GENES_USING_ONCOKB_TRANSCRIPT.includes(hugoSymbol)
+    ? 'oncokb'
+    : 'mskcc';
+}
+
 export function getCustomFilterAppliers() {
   return {
     [ONCOGENICITY_FILTER_TYPE]: applyOncogenicityFilter,
@@ -147,7 +159,9 @@ export class AnnotationStore {
         tracks: [TrackName.OncoKB, TrackName.CancerHotspots, TrackName.PTM],
         data: this.mutationMapperData.result,
         oncogenicities: this.uniqOncogenicity,
-        isoformOverrideSource: 'mskcc',
+        isoformOverrideSource: getIsoformOverrideSource(
+          this.gene.result.hugoSymbol
+        ),
         filterAppliersOverride: getCustomFilterAppliers(),
       });
     },

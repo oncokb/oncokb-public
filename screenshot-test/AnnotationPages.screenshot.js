@@ -901,9 +901,11 @@ describe('Tests on mobile view (< large grid)', () => {
       document.cookie = 'page_visit_count=0; Path=/; Max-Age=2592000; SameSite=Lax';
       document.cookie = 'registration_hover_count=11; Path=/; Max-Age=2592000; SameSite=Lax';
     });
-    await page.goto(`${CLIENT_URL}gene/ROS1/somatic`);
+    // Set the mobile viewport before navigating so responsive layout (tab overflow,
+    // table column widths) is measured once at the final width instead of mid-resize.
     await page.setViewport(MOBILE_VIEW_PORT);
-    await page.waitFor(WAITING_TIME);
+    await page.goto(`${CLIENT_URL}gene/ROS1/somatic`);
+    await page.waitFor(LONG_WAITING_TIME);
     let image = await page.screenshot(getScreenshotConfig('Gene Page without Login - Registration Hover - Mobile'));
     expect(image).toMatchImageSnapshot({ customSnapshotIdentifier: 'Gene Page without Login - Registration Hover - Mobile' });
   })

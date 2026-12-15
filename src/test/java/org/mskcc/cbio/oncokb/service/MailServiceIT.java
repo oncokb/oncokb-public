@@ -456,6 +456,76 @@ public class MailServiceIT {
         assertThat(message.getRecipients(Message.RecipientType.CC)[0].toString()).isEqualTo(LICENSE_ADDR);
     }
 
+    @Test
+    public void testSendBenchmarkingAgreementEmail() throws Exception {
+        String testSubject = "Benchmarking Agreement";
+        String testUserEmail = "john.doe@example.com";
+        applicationProperties.setBaseUrl("https://oncokb.org");
+        String expectedLink = "https://oncokb.org/account/benchmarking-agreement?key=abc123";
+
+        UserDTO user = new UserDTO();
+        user.setLogin("john");
+        user.setEmail(testUserEmail);
+        user.setLangKey("en");
+
+        mailService.sendBenchmarkingAgreementEmail(
+            user,
+            testSubject,
+            "Dear John,\n\nPlease <b>sign</b> here:",
+            "Sincerely,\nThe OncoKB Team",
+            "abc123",
+            "test"
+        );
+
+        verify(javaMailSender).send(messageCaptor.capture());
+        MimeMessage message = messageCaptor.getValue();
+
+        assertThat(message.getSubject()).isEqualTo(testSubject);
+        assertThat(message.getAllRecipients()[0].toString()).isEqualTo(testUserEmail);
+        assertThat(message.getFrom()[0].toString()).isEqualTo(jHipsterProperties.getMail().getFrom());
+        assertThat(message.getRecipients(Message.RecipientType.CC)).isNull();
+        assertThat(message.getDataHandler().getContentType()).isEqualTo("text/html;charset=UTF-8");
+
+        String content = message.getContent().toString();
+        // The link is rendered by the template, between the two admin-edited sections.
+        assertThat(content).contains("<a href=\"" + expectedLink + "\">" + expectedLink + "</a>");
+        assertThat(content.indexOf("sign")).isLessThan(content.indexOf(expectedLink));
+        assertThat(content.indexOf("The OncoKB Team")).isGreaterThan(content.indexOf(expectedLink));
+        // Admin-edited text is escaped, not interpreted as HTML.
+        assertThat(content).contains("&lt;b&gt;sign&lt;/b&gt;");
+        assertThat(content).doesNotContain("<b>sign</b>");
+    }
+
+    @Test
+    public void testSendDefaultBenchmarkingAgreementEmail() throws Exception {
+        applicationProperties.setBaseUrl("https://oncokb.org");
+        String expectedLink = "https://oncokb.org/account/benchmarking-agreement?key=abc123";
+
+        UserDTO user = new UserDTO();
+        user.setLogin("john");
+        user.setEmail("john.doe@example.com");
+        user.setFirstName("John");
+        user.setLastName("Doe");
+        user.setLangKey("en");
+
+        mailService.sendDefaultBenchmarkingAgreementEmail(user, "abc123", REGISTRATION_ADDR, LICENSE_ADDR, "admin");
+
+        verify(javaMailSender).send(messageCaptor.capture());
+        MimeMessage message = messageCaptor.getValue();
+
+        assertThat(message.getSubject()).isEqualTo("OncoKB Benchmarking Agreement");
+        assertThat(message.getFrom()[0].toString()).isEqualTo(REGISTRATION_ADDR);
+        assertThat(message.getRecipients(Message.RecipientType.CC)[0].toString()).isEqualTo(LICENSE_ADDR);
+
+        String content = message.getContent().toString();
+        assertThat(content).contains(
+            "Dear John Doe,",
+            "Please review and sign the benchmarking agreement at the link below:",
+            "<a href=\"" + expectedLink + "\">" + expectedLink + "</a>",
+            "The OncoKB Team"
+        );
+    }
+
     /**
      * Convert a lang key to the Java locale.
      */
