@@ -199,15 +199,9 @@ const AnnotatedAlterations: FunctionComponent<{
   germline: boolean;
   hugoSymbol: string;
   alterations: BiologicalVariant[];
+  referenceGenome: REFERENCE_GENOME;
   isLargeScreen?: boolean;
 }> = props => {
-  const isMyd88 = props.hugoSymbol.toUpperCase() === 'MYD88';
-  const filteredAlterations = isMyd88
-    ? props.alterations.filter(alteration =>
-        alteration.variant.referenceGenomes?.includes(REFERENCE_GENOME.GRCh37)
-      )
-    : props.alterations;
-
   const style = props.isLargeScreen
     ? {
         width: '80%',
@@ -217,7 +211,7 @@ const AnnotatedAlterations: FunctionComponent<{
     : undefined;
 
   const hasPathogenicity = props.germline
-    ? filteredAlterations.some(alteration => !!alteration.pathogenic)
+    ? props.alterations.some(alteration => !!alteration.pathogenic)
     : false;
 
   const useMutationEffectForGermline = props.germline && !hasPathogenicity; // Pharmocogenic gene like DPYD don't have pathogenicity
@@ -228,18 +222,24 @@ const AnnotatedAlterations: FunctionComponent<{
         <span>
           {props.germline ? (
             <>
-              <b>All {ONCOKB_TM} curated</b> {props.hugoSymbol} alterations.
+              <b>
+                All {props.referenceGenome} {ONCOKB_TM} curated
+              </b>{' '}
+              {props.hugoSymbol} alterations.
             </>
           ) : (
             <>
-              Oncogenic and mutation effects of <b>all {ONCOKB_TM} curated</b>{' '}
+              Oncogenic and mutation effects of{' '}
+              <b>
+                all {props.referenceGenome} {ONCOKB_TM} curated
+              </b>{' '}
               {props.hugoSymbol} alterations.
             </>
           )}
         </span>
       </div>
       <GenePageTable
-        data={filteredAlterations}
+        data={props.alterations}
         columns={getColumns(
           props.germline,
           props.hugoSymbol,

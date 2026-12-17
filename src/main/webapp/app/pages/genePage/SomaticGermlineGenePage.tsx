@@ -136,6 +136,8 @@ export default class SomaticGermlineGenePage extends React.Component<
   @observable selectedGeneticType: GENETIC_TYPE;
   @observable selectedTab: ANNOTATION_PAGE_TAB_KEYS;
   @observable defaultSelectedTab: ANNOTATION_PAGE_TAB_KEYS;
+  @observable selectedAnnotatedReferenceGenome: REFERENCE_GENOME =
+    REFERENCE_GENOME.GRCh37;
 
   private store: AnnotationStore;
   readonly reactions: IReactionDisposer[] = [];
@@ -168,6 +170,22 @@ export default class SomaticGermlineGenePage extends React.Component<
       this.store.hugoSymbol,
       true
     );
+  }
+
+  @computed
+  get annotatedAlterations() {
+    return this.store.filteredBiologicalAlterations.filter(alteration =>
+      alteration.variant.referenceGenomes?.includes(
+        this.selectedAnnotatedReferenceGenome
+      )
+    );
+  }
+
+  @autobind
+  @action
+  updateAnnotatedReferenceGenome(event: React.ChangeEvent<HTMLSelectElement>) {
+    this.selectedAnnotatedReferenceGenome = event.target
+      .value as REFERENCE_GENOME;
   }
 
   getClinicalImplications(
@@ -498,6 +516,7 @@ export default class SomaticGermlineGenePage extends React.Component<
             germline: newGeneticType === GENETIC_TYPE.GERMLINE,
             hugoSymbolQuery: this.hugoSymbolQuery,
           });
+          this.selectedAnnotatedReferenceGenome = REFERENCE_GENOME.GRCh37;
         },
         true
       )
@@ -917,7 +936,42 @@ export default class SomaticGermlineGenePage extends React.Component<
                                   {this.store.filteredBiologicalAlterations
                                     .length > 0 && (
                                     <>
-                                      <MiniNavBarHeader id="annotated">
+                                      <MiniNavBarHeader
+                                        id="annotated"
+                                        addon={
+                                          <select
+                                            className="custom-select custom-select-sm w-auto ml-3"
+                                            style={{
+                                              height: 'auto',
+                                              fontSize: '0.75rem',
+                                              padding:
+                                                '0.125rem 1.25rem 0.125rem 0.375rem',
+                                              backgroundPosition:
+                                                'right 0.375rem center',
+                                            }}
+                                            value={
+                                              this
+                                                .selectedAnnotatedReferenceGenome
+                                            }
+                                            onChange={
+                                              this
+                                                .updateAnnotatedReferenceGenome
+                                            }
+                                            aria-label="Reference genome"
+                                          >
+                                            {Object.values(
+                                              REFERENCE_GENOME
+                                            ).map(referenceGenome => (
+                                              <option
+                                                key={referenceGenome}
+                                                value={referenceGenome}
+                                              >
+                                                {referenceGenome}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        }
+                                      >
                                         Annotated{' '}
                                         {this.isGermline
                                           ? 'Variants'
@@ -926,9 +980,9 @@ export default class SomaticGermlineGenePage extends React.Component<
                                       <AnnotatedAlterations
                                         germline={this.isGermline}
                                         hugoSymbol={this.store.hugoSymbol}
-                                        alterations={
-                                          this.store
-                                            .filteredBiologicalAlterations
+                                        alterations={this.annotatedAlterations}
+                                        referenceGenome={
+                                          this.selectedAnnotatedReferenceGenome
                                         }
                                         isLargeScreen={
                                           this.props.windowStore.isLargeScreen
