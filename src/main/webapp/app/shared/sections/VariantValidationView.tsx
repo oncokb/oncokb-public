@@ -7,6 +7,7 @@ import {
   REFERENCE_GENOME,
 } from 'app/config/constants';
 import ExternalLinkIcon from 'app/shared/icons/ExternalLinkIcon';
+import { AlterationPageLink } from 'app/shared/utils/UrlUtils';
 import styles from './VariantValidationView.module.scss';
 
 type VariantValidationViewProps = {
@@ -16,6 +17,9 @@ type VariantValidationViewProps = {
   hugoSymbol: string;
   referenceGenome: REFERENCE_GENOME;
 };
+
+// e.g. "However, MYD88 L252P is curated on the OncoKB GRCh38 canonical transcript"
+const OTHER_REF_GENOME_REGEX = /However, (\S+) (.+) is curated on the OncoKB (GRCh37|GRCh38) canonical transcript/;
 
 const SupportEmailLink: React.FunctionComponent = () => (
   <a href={`mailto:${ONCOKB_SUPPORT_EMAIL}`}>{ONCOKB_SUPPORT_EMAIL}</a>
@@ -73,12 +77,32 @@ const VariantValidationView: React.FunctionComponent<VariantValidationViewProps>
           </p>
         </Alert>
       );
-    default:
+    default: {
+      const match = OTHER_REF_GENOME_REGEX.exec(validation.message);
+      if (!match) {
+        return (
+          <Alert variant="warning">
+            <p className={styles.message}>{validation.message}</p>
+          </Alert>
+        );
+      }
+      const [, gene, variant, refGenome] = match;
       return (
         <Alert variant="warning">
-          <p className={styles.message}>{validation.message}</p>
+          <p className={styles.message}>
+            {validation.message.slice(0, match.index)}However,{' '}
+            <AlterationPageLink
+              hugoSymbol={gene}
+              alteration={variant}
+              searchQueries={{ refGenome: refGenome as REFERENCE_GENOME }}
+            >
+              {gene} {variant}
+            </AlterationPageLink>{' '}
+            is curated on the OncoKB {refGenome} canonical transcript
+          </p>
         </Alert>
       );
+    }
   }
 };
 
