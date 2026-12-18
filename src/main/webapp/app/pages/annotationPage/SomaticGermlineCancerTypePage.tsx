@@ -1,4 +1,5 @@
 import React from 'react';
+import OtherReferenceGenomeAlterationLink from 'app/shared/links/OtherReferenceGenomeAlterationLink';
 import { Helmet } from 'react-helmet-async';
 import {
   AnnotationStore,
@@ -740,6 +741,19 @@ export class SomaticGermlineCancerTypePage extends React.Component<
                     proteinAlteration={this.store.alteration?.proteinChange}
                     isGermline={this.store.germline}
                     isInvalid={this.hasInvalidVariant}
+                    subtitle={
+                      this.annotationData.result.otherRefgenomeAlteration && (
+                        <OtherReferenceGenomeAlterationLink
+                          hugoSymbol={this.store.hugoSymbol}
+                          otherRefgenomeAlteration={
+                            this.annotationData.result.otherRefgenomeAlteration
+                          }
+                          referenceGenomeQuery={this.store.referenceGenomeQuery}
+                          cancerType={this.store.cancerTypeName}
+                          germline={this.store.germline}
+                        />
+                      )
+                    }
                     extra={
                       <SomaticGermlineCancerTypeSelect
                         pretext="in"

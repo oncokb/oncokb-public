@@ -1,4 +1,5 @@
 import React from 'react';
+import OtherReferenceGenomeAlterationLink from 'app/shared/links/OtherReferenceGenomeAlterationLink';
 import { observer } from 'mobx-react';
 
 import {
@@ -539,6 +540,14 @@ export default class AnnotationPage extends React.Component<
     return <AnnotationBreadcrumbs breadcrumbs={breadcrumbs} />;
   }
 
+  @computed
+  get otherRefgenomeAlteration() {
+    return (this.props.store.germline
+      ? this.props.store.germlineAnnotationData
+      : this.props.store.somaticAnnotationData
+    ).result.otherRefgenomeAlteration;
+  }
+
   getAnnotationComponents() {
     return (
       <>
@@ -562,6 +571,19 @@ export default class AnnotationPage extends React.Component<
                 alteration={this.props.store.alterationNameWithDiff}
                 proteinAlteration={this.props.store.alteration?.proteinChange}
                 isGermline={this.props.store.germline}
+                subtitle={
+                  this.otherRefgenomeAlteration && (
+                    <OtherReferenceGenomeAlterationLink
+                      hugoSymbol={this.props.store.hugoSymbol}
+                      otherRefgenomeAlteration={this.otherRefgenomeAlteration}
+                      referenceGenomeQuery={
+                        this.props.store.referenceGenomeQuery
+                      }
+                      cancerType={this.props.store.cancerTypeName}
+                      germline={this.props.store.germline}
+                    />
+                  )
+                }
                 extra={
                   this.props.store.cancerTypeName && (
                     <SomaticGermlineCancerTypeSelect

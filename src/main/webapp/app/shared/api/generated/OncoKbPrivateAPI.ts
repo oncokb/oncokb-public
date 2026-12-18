@@ -162,6 +162,8 @@ export type GermlineVariantAnnotation = {
 
         'prognosticSummary': string
 
+        'otherRefgenomeAlteration' ? : string
+
         'query': Query
 
         'treatments': Array < IndicatorQueryTreatment >
@@ -899,6 +901,8 @@ export type SomaticVariantAnnotation = {
         'prognosticImplications': Array < Implication >
 
         'prognosticSummary': string
+
+        'otherRefgenomeAlteration' ? : string
 
         'query': Query
 
