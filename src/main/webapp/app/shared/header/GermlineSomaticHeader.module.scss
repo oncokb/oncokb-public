@@ -3,6 +3,17 @@
   margin-bottom: 1rem !important;
 }
 
+// Keep the subtitle line tucked right under the heading; the subtitle then
+// carries the spacing the heading would normally have below it.
+.header.headerWithSubtitle {
+  margin-bottom: 0.25rem !important;
+}
+
+.subtitle {
+  font-size: 0.875rem;
+  margin-bottom: 1rem;
+}
+
 // Items flow inline and wrap onto a new line when they don't fit, so long
 // alteration names push the cancer type select down instead of overlapping it.
 .headerContent {

@@ -8,6 +8,9 @@ type IMiniNavBarHeader = {
   className?: string;
   showOnPage?: boolean;
   comingSoon?: boolean;
+  // Rendered beside the title, outside the element the sticky nav reads its
+  // label from, so controls such as dropdowns don't leak into the nav text.
+  addon?: React.ReactNode;
 };
 export default function MiniNavBarHeader({
   id,
@@ -15,6 +18,7 @@ export default function MiniNavBarHeader({
   className = 'mt-5',
   showOnPage = true,
   comingSoon = false,
+  addon,
 }: IMiniNavBarHeader) {
   const { invalidateCache } = useContext(StickyMiniNavBarContext);
   useEffect(() => {
@@ -44,6 +48,7 @@ export default function MiniNavBarHeader({
       >
         {children}
       </span>
+      {addon}
     </h3>
   );
 }

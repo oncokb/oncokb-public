@@ -15,6 +15,7 @@ export default function GermlineSomaticHeader({
   isGermline,
   isInvalid,
   extra,
+  subtitle,
 }: {
   includeEmailLink: boolean;
   appStore: AppStore;
@@ -24,13 +25,20 @@ export default function GermlineSomaticHeader({
   isGermline: boolean;
   isInvalid?: boolean;
   extra?: React.ReactNode;
+  subtitle?: React.ReactNode;
 }) {
   const normalizedProteinAlteration =
     proteinAlteration && !proteinAlteration.startsWith('p.')
       ? `p.${proteinAlteration}`
       : proteinAlteration;
-  return (
-    <h1 className={classnames(styles.header, 'h2')}>
+  const heading = (
+    <h1
+      className={classnames(
+        styles.header,
+        'h2',
+        subtitle && styles.headerWithSubtitle
+      )}
+    >
       <div className={styles.headerContent}>
         <span
           className={classnames(styles.headerContentGene, styles.centerContent)}
@@ -63,5 +71,14 @@ export default function GermlineSomaticHeader({
         </span>
       </div>
     </h1>
+  );
+  if (!subtitle) {
+    return heading;
+  }
+  return (
+    <>
+      {heading}
+      <div className={styles.subtitle}>{subtitle}</div>
+    </>
   );
 }
