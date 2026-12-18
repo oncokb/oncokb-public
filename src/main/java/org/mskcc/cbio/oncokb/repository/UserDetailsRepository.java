@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import org.mskcc.cbio.oncokb.repository.projection.CompanyUserCount;
 import org.mskcc.cbio.oncokb.repository.projection.UserRegistrationSummaryProjection;
 
 
@@ -25,6 +26,14 @@ public interface UserDetailsRepository extends JpaRepository<UserDetails, Long> 
     List<UserDetails> findByCompanyId(Long companyId);
 
     List<UserDetails> findByCompanyIdIsNull();
+
+    /**
+     * Counts users per company in a single query. Matches {@code UserService#getCompanyUsers(id).size()}:
+     * user_details rows linked to the company that have a user. Companies without users are not returned.
+     */
+    @Query("select new org.mskcc.cbio.oncokb.repository.projection.CompanyUserCount(ud.company.id, count(ud.id)) " +
+        "from UserDetails ud where ud.company is not null and ud.user is not null group by ud.company.id")
+    List<CompanyUserCount> findUserCountsByCompany();
 
     @Query("select ud from UserDetails ud where ud.user.login = ?#{principal.username}")
     Optional<UserDetails> findByUserIsCurrentUser();

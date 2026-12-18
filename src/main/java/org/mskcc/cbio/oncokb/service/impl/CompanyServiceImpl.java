@@ -12,6 +12,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,6 +29,7 @@ import org.mskcc.cbio.oncokb.domain.enumeration.LicenseType;
 import org.mskcc.cbio.oncokb.repository.CompanyRepository;
 import org.mskcc.cbio.oncokb.repository.UserDetailsRepository;
 import org.mskcc.cbio.oncokb.repository.UserRepository;
+import org.mskcc.cbio.oncokb.repository.projection.CompanyUserCount;
 import org.mskcc.cbio.oncokb.security.AuthoritiesConstants;
 import org.mskcc.cbio.oncokb.security.uuid.TokenProvider;
 import org.mskcc.cbio.oncokb.service.CompanyDomainService;
@@ -188,10 +190,14 @@ public class CompanyServiceImpl implements CompanyService {
     @Transactional(readOnly = true)
     public List<CompanyDTO> findAll() {
         log.debug("Request to get all Companies");
-        return companyRepository.findAll().stream()
-            .map(companyMapper::toDto)
-            .map(companyDTO -> {
-                companyDTO.setNumberOfUsers(userService.getCompanyUsers(companyDTO.getId()).size());
+        // Two queries in total instead of a domain lookup and a user lookup per company.
+        Map<Long, Long> userCountByCompanyId = userDetailsRepository.findUserCountsByCompany()
+            .stream()
+            .collect(Collectors.toMap(CompanyUserCount::getCompanyId, CompanyUserCount::getUserCount));
+        return companyRepository.findAllWithCompanyDomains().stream()
+            .map(company -> {
+                CompanyDTO companyDTO = companyMapper.toDto(company);
+                companyDTO.setNumberOfUsers(userCountByCompanyId.getOrDefault(company.getId(), 0L).intValue());
                 return companyDTO;
             })
             .collect(Collectors.toCollection(LinkedList::new));
