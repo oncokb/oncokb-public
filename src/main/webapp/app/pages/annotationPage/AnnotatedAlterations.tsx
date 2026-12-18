@@ -199,7 +199,7 @@ const AnnotatedAlterations: FunctionComponent<{
   germline: boolean;
   hugoSymbol: string;
   alterations: BiologicalVariant[];
-  referenceGenome: REFERENCE_GENOME;
+  referenceGenome?: REFERENCE_GENOME;
   isLargeScreen?: boolean;
 }> = props => {
   const style = props.isLargeScreen
@@ -223,7 +223,8 @@ const AnnotatedAlterations: FunctionComponent<{
           {props.germline ? (
             <>
               <b>
-                All {props.referenceGenome} {ONCOKB_TM} curated
+                All {props.referenceGenome && `${props.referenceGenome} `}
+                {ONCOKB_TM} curated
               </b>{' '}
               {props.hugoSymbol} alterations.
             </>
@@ -231,7 +232,8 @@ const AnnotatedAlterations: FunctionComponent<{
             <>
               Oncogenic and mutation effects of{' '}
               <b>
-                all {props.referenceGenome} {ONCOKB_TM} curated
+                all {props.referenceGenome && `${props.referenceGenome} `}
+                {ONCOKB_TM} curated
               </b>{' '}
               {props.hugoSymbol} alterations.
             </>

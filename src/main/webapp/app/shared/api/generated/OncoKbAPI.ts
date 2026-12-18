@@ -168,6 +168,8 @@ export type Gene = {
 
         'hugoSymbol': string
 
+        'refgenomeVariantMismatch'?: boolean
+
 };
 export type Version = {
     'date': string

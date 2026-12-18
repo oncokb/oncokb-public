@@ -172,8 +172,17 @@ export default class SomaticGermlineGenePage extends React.Component<
     );
   }
 
+  // Only genes whose GRCh37 and GRCh38 variants differ get the build dropdown.
+  @computed
+  get showAnnotatedReferenceGenomeDropdown() {
+    return !!this.store.gene.result?.refgenomeVariantMismatch;
+  }
+
   @computed
   get annotatedAlterations() {
+    if (!this.showAnnotatedReferenceGenomeDropdown) {
+      return this.store.filteredBiologicalAlterations;
+    }
     return this.store.filteredBiologicalAlterations.filter(alteration =>
       alteration.variant.referenceGenomes?.includes(
         this.selectedAnnotatedReferenceGenome
@@ -939,37 +948,40 @@ export default class SomaticGermlineGenePage extends React.Component<
                                       <MiniNavBarHeader
                                         id="annotated"
                                         addon={
-                                          <select
-                                            className="custom-select custom-select-sm w-auto ml-3"
-                                            style={{
-                                              height: 'auto',
-                                              fontSize: '0.75rem',
-                                              padding:
-                                                '0.125rem 1.25rem 0.125rem 0.375rem',
-                                              backgroundPosition:
-                                                'right 0.375rem center',
-                                            }}
-                                            value={
-                                              this
-                                                .selectedAnnotatedReferenceGenome
-                                            }
-                                            onChange={
-                                              this
-                                                .updateAnnotatedReferenceGenome
-                                            }
-                                            aria-label="Reference genome"
-                                          >
-                                            {Object.values(
-                                              REFERENCE_GENOME
-                                            ).map(referenceGenome => (
-                                              <option
-                                                key={referenceGenome}
-                                                value={referenceGenome}
-                                              >
-                                                {referenceGenome}
-                                              </option>
-                                            ))}
-                                          </select>
+                                          this
+                                            .showAnnotatedReferenceGenomeDropdown && (
+                                            <select
+                                              className="custom-select custom-select-sm w-auto ml-3"
+                                              style={{
+                                                height: 'auto',
+                                                fontSize: '0.75rem',
+                                                padding:
+                                                  '0.125rem 1.25rem 0.125rem 0.375rem',
+                                                backgroundPosition:
+                                                  'right 0.375rem center',
+                                              }}
+                                              value={
+                                                this
+                                                  .selectedAnnotatedReferenceGenome
+                                              }
+                                              onChange={
+                                                this
+                                                  .updateAnnotatedReferenceGenome
+                                              }
+                                              aria-label="Reference genome"
+                                            >
+                                              {Object.values(
+                                                REFERENCE_GENOME
+                                              ).map(referenceGenome => (
+                                                <option
+                                                  key={referenceGenome}
+                                                  value={referenceGenome}
+                                                >
+                                                  {referenceGenome}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          )
                                         }
                                       >
                                         Annotated{' '}
@@ -982,7 +994,11 @@ export default class SomaticGermlineGenePage extends React.Component<
                                         hugoSymbol={this.store.hugoSymbol}
                                         alterations={this.annotatedAlterations}
                                         referenceGenome={
-                                          this.selectedAnnotatedReferenceGenome
+                                          this
+                                            .showAnnotatedReferenceGenomeDropdown
+                                            ? this
+                                                .selectedAnnotatedReferenceGenome
+                                            : undefined
                                         }
                                         isLargeScreen={
                                           this.props.windowStore.isLargeScreen
