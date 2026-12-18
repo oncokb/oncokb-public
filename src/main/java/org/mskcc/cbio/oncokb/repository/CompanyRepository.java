@@ -27,4 +27,10 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
 
     @Query("select c from Company c where c.id in ?1")
     List<Company> findCompaniesByIds(List<Long> ids);
+
+    /**
+     * Loads every company with its domains initialized in a single query, avoiding one domain query per company.
+     */
+    @Query("select distinct c from Company c left join fetch c.companyDomains order by c.id")
+    List<Company> findAllWithCompanyDomains();
 }
