@@ -37,6 +37,7 @@ import { AppConfig } from 'app/appConfig';
 import { Location } from 'history';
 import { getPublicWebsiteToken } from 'app/indexUtils';
 import RegistrationNudge from './registrationNudge/RegistrationNudge';
+import EnvironmentBanner from './environmentBanner/EnvironmentBanner';
 
 export interface IHeaderProps extends Partial<RouteComponentProps> {
   isUserAuthenticated: boolean;
@@ -392,6 +393,7 @@ class Header extends React.Component<IHeaderProps> {
           authStore={this.props.authStore}
         />
         <header className="sticky-top header">
+          <EnvironmentBanner />
           <RegistrationNudge
             windowStore={this.props.windowStore}
             authStore={this.props.authStore}

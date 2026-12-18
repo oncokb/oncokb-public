@@ -67,6 +67,9 @@ module.exports = options =>
       devServer: {
         stats: options.stats,
         hot: true,
+        // Lets screenshot tests load the app from beta/preview/staging.localhost
+        // to exercise the environment banner.
+        allowedHosts: ['.localhost'],
         contentBase: './target/classes/static/',
         proxy: [
           {

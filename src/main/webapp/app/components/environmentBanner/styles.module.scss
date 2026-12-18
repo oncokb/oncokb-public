@@ -1,0 +1,35 @@
+@import '../../variables';
+
+// Single source of truth for the strip height. layout.scss reads this variable
+// to push fixed/sticky elements below the header down by the same amount.
+:global(html.has-environment-banner) {
+  --environment-banner-height: 1.75rem;
+}
+
+.banner {
+  height: var(--environment-banner-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  // Same red for every non-production environment so it is never mistaken for
+  // production. White on #c82333 is ~5.4:1, which meets WCAG AA contrast.
+  background: #c82333;
+  color: #fff;
+  font-size: 0.875rem;
+
+  a {
+    color: #fff;
+    text-decoration: underline;
+  }
+  a:hover {
+    color: $light-grey;
+  }
+}
+
+// Keep the strip one line tall on narrow screens so its height stays fixed.
+.text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
