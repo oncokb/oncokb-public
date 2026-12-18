@@ -1,5 +1,8 @@
 import { REFERENCE_GENOME } from 'app/config/constants';
-import { getReferenceGenomeFromSearch } from 'app/shared/utils/UrlUtils';
+import {
+  getNonProductionEnvironment,
+  getReferenceGenomeFromSearch,
+} from 'app/shared/utils/UrlUtils';
 
 describe('getReferenceGenomeFromSearch', () => {
   it('parses canonical key and value', () => {
@@ -44,5 +47,49 @@ describe('getReferenceGenomeFromSearch', () => {
 
   it('returns undefined when key is absent', () => {
     expect(getReferenceGenomeFromSearch('?tumorType=Lung')).toBeUndefined();
+  });
+});
+
+describe('getNonProductionEnvironment', () => {
+  it('detects preview subdomain', () => {
+    expect(getNonProductionEnvironment('preview.oncokb.org')).toBe('preview');
+  });
+
+  it('detects beta subdomain', () => {
+    expect(getNonProductionEnvironment('beta.oncokb.org')).toBe('beta');
+  });
+
+  it('detects staging subdomain', () => {
+    expect(getNonProductionEnvironment('staging.oncokb.org')).toBe('staging');
+  });
+
+  it('is case insensitive', () => {
+    expect(getNonProductionEnvironment('STAGING.oncokb.org')).toBe('staging');
+  });
+
+  it('detects local test hosts', () => {
+    expect(getNonProductionEnvironment('preview.localhost')).toBe('preview');
+  });
+
+  it('returns undefined for production', () => {
+    expect(getNonProductionEnvironment('www.oncokb.org')).toBeUndefined();
+    expect(getNonProductionEnvironment('oncokb.org')).toBeUndefined();
+  });
+
+  it('returns undefined for localhost', () => {
+    expect(getNonProductionEnvironment('localhost')).toBeUndefined();
+  });
+
+  it('requires an exact subdomain match', () => {
+    expect(
+      getNonProductionEnvironment('previewfoo.oncokb.org')
+    ).toBeUndefined();
+    expect(
+      getNonProductionEnvironment('www.staging.oncokb.org')
+    ).toBeUndefined();
+  });
+
+  it('returns undefined for a bare hostname without a domain', () => {
+    expect(getNonProductionEnvironment('preview')).toBeUndefined();
   });
 });

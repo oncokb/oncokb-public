@@ -1031,3 +1031,101 @@ describe('Tests without login', () => {
     await browser.close();
   });
 });
+
+describe('Environment banner', () => {
+  // Chromium resolves any *.localhost name to 127.0.0.1, so these reach the
+  // same dev server as CLIENT_URL while giving the app a beta/preview/staging
+  // hostname. webpack.dev.js allows these hosts via allowedHosts.
+  const getEnvironmentUrl = subdomain => `http://${subdomain}.localhost:9000/`;
+  const BANNER_SELECTOR = '[data-testid="environment-banner"]';
+
+  let browser;
+  let page;
+
+  beforeAll(async () => {
+    browser = await puppeteer.launch(browserConfig);
+    page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      let url = request.url();
+      if (url.includes('recaptcha')) {
+        request.abort();
+      } else {
+        if (getMockResponse(url) !== undefined) {
+          request.respond(getMockResponse(url));
+        } else request.continue();
+      }
+    });
+    await page.setViewport(VIEW_PORT_1080);
+    // localStorage is per origin, so each host needs its own settings.
+    for (const url of [
+      CLIENT_URL,
+      getEnvironmentUrl('beta'),
+      getEnvironmentUrl('preview'),
+      getEnvironmentUrl('staging'),
+    ]) {
+      await page.goto(url);
+      await page.evaluate(() => {
+        localStorage.setItem('localdev', 'true');
+        localStorage.setItem('disablebanner', 'true');
+      });
+    }
+  });
+
+  afterEach(async () => {
+    await resetRegistrationCookies(page);
+  });
+
+  for (const environment of ['beta', 'preview', 'staging']) {
+    const label = environment.toUpperCase();
+    const name = `Environment Banner - ${
+      environment.charAt(0).toUpperCase() + environment.slice(1)
+    }`;
+
+    it(name, async () => {
+      await page.goto(getEnvironmentUrl(environment));
+      await page.waitFor(WAITING_TIME);
+
+      expect(await page.$(BANNER_SELECTOR)).not.toBeNull();
+      expect(await page.title()).toMatch(new RegExp(`^\\[${label}\\] `));
+
+      // Only capture the header (banner + navbar) so unrelated page content
+      // changes do not affect this baseline.
+      const header = await page.$('header');
+      let image = await header.screenshot({
+        path: `${LATEST_SNAPSHOTS_DIR}${name}-snap.png`,
+      });
+      expect(image).toMatchImageSnapshot({
+        customSnapshotIdentifier: name,
+      });
+    });
+
+    it(`${name} stays visible after scrolling`, async () => {
+      await page.goto(getEnvironmentUrl(environment));
+      await page.waitFor(WAITING_TIME);
+      await page.evaluate(() => window.scrollTo(0, 1000));
+      await page.waitFor(500);
+
+      const positions = await page.evaluate(selector => {
+        const banner = document.querySelector(selector);
+        return {
+          scrollY: window.scrollY,
+          bannerTop: banner ? banner.getBoundingClientRect().top : null,
+        };
+      }, BANNER_SELECTOR);
+      expect(positions.scrollY).toBeGreaterThan(0);
+      expect(positions.bannerTop).toBe(0);
+    });
+  }
+
+  it('Environment Banner - Not shown on localhost', async () => {
+    await page.goto(CLIENT_URL);
+    await page.waitFor(WAITING_TIME);
+    expect(await page.$(BANNER_SELECTOR)).toBeNull();
+    expect(await page.title()).not.toMatch(/^\[(BETA|PREVIEW|STAGING)\] /);
+  });
+
+  afterAll(async () => {
+    await browser.close();
+  });
+});

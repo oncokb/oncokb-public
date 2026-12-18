@@ -2,7 +2,7 @@ $view-wrapper-default-p-y: 2rem !default;
 
 @mixin sticky-panel-under-header($header-height) {
   .sticky-panel-relevant-to-header {
-    top: $header-height + 3;
+    top: calc(#{$header-height + 3} + var(--environment-banner-height, 0px));
     z-index: $zindex-sticky - 10;
   }
 }
@@ -27,12 +27,12 @@ $view-wrapper-default-p-y: 2rem !default;
     width: 100%;
   }
   .gitbook-iframe {
-    top: 80px;
-    height: calc(100% - 80px);
+    top: calc(80px + var(--environment-banner-height, 0px));
+    height: calc(100% - 80px - var(--environment-banner-height, 0px));
   }
   .gitbook-iframe-high-top {
-    top: 120px;
-    height: calc(100% - 120px);
+    top: calc(120px + var(--environment-banner-height, 0px));
+    height: calc(100% - 120px - var(--environment-banner-height, 0px));
   }
 }
 

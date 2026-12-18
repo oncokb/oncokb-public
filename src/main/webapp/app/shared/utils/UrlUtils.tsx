@@ -46,6 +46,30 @@ export const getHostLinkWithProtocol = (): string => {
   return `${window.location.protocol}//${window.location.host}`;
 };
 
+export type NonProductionEnvironment = 'beta' | 'preview' | 'staging';
+
+const NON_PRODUCTION_SUBDOMAINS: NonProductionEnvironment[] = [
+  'beta',
+  'preview',
+  'staging',
+];
+
+/**
+ * Returns the non-production environment the site is served from, based on the
+ * first label of the hostname (e.g. "staging.oncokb.org" -> "staging").
+ * Returns undefined for production and any other host.
+ */
+export const getNonProductionEnvironment = (
+  hostname: string
+): NonProductionEnvironment | undefined => {
+  const labels = hostname.toLowerCase().split('.');
+  // A bare "preview" host has no subdomain, so it is not treated as one.
+  if (labels.length < 2) {
+    return undefined;
+  }
+  return NON_PRODUCTION_SUBDOMAINS.find(env => env === labels[0]);
+};
+
 export const getReferenceGenomeFromSearch = (
   search: string
 ): REFERENCE_GENOME | undefined => {
